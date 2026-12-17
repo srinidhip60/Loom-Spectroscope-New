@@ -68,11 +68,13 @@
       this.rings = [];
       this.levelCompleted = false;
 
-      // Direct-path, hazard failure & victory feedback
+      // Direct-path, hazard failure, resonance finale & victory feedback
       this.shieldFlash = 0;
       this.shieldFlashX = 640;
       this.failureFlash = 0;
       this.outOfAttempts = false;
+      this.resonanceFinale = 0;
+      this.resonanceFinaleDuration = 1.9;
       this.victoryDelay = -1;
       this.showVictory = false;
       this.victoryAnim = 0;
@@ -156,6 +158,7 @@
       this.shieldFlash = 0;
       this.failureFlash = 0;
       this.outOfAttempts = false;
+      this.resonanceFinale = 0;
       this.victoryDelay = -1;
       this.showVictory = false;
       this.victoryAnim = 0;
@@ -220,6 +223,11 @@
         game.audio.playShuttleClick();
         game.startLevel(game.getCurrentLevel().number);
         return;
+      }
+
+      // Elemental Resonance finale animation timer
+      if (this.resonanceFinale > 0) {
+        this.resonanceFinale = Math.max(0, this.resonanceFinale - dt);
       }
 
       // Victory countdown after unlocking final elemental lock
@@ -794,7 +802,15 @@
       if (result.newlyCompleted && !this.levelCompleted) {
         this.levelCompleted = true;
         game.completeLevel(lvl.number);
-        this.victoryDelay = 0.85;
+        if (lvl.hasResonanceFinale) {
+          this.resonanceFinale = this.resonanceFinaleDuration;
+          this.victoryDelay = 1.95;
+          if (game.audio && typeof game.audio.playComboResonance === 'function') {
+            game.audio.playComboResonance();
+          }
+        } else {
+          this.victoryDelay = 0.85;
+        }
       }
 
       if (result.statusText) {
@@ -1021,6 +1037,11 @@
         this._renderFailureFlash(ctx);
       }
 
+      // Level 4 Elemental Resonance Finale Mandala & Converging Beams
+      if (this.resonanceFinale > 0.01) {
+        this._renderElementalResonanceFinale(ctx, lvl);
+      }
+
       // 10. Reusable In-Game HUD & Level Objectives Card
       game.hud.render(game, ctx);
       this._renderObjectivesCard(game, ctx, lvl);
@@ -1040,6 +1061,7 @@
       const P = LS.CONFIG.PALETTE;
       const isCrystal = lvl && lvl.theme === 'crystal';
       const isTangled = lvl && lvl.theme === 'tangled';
+      const isElemental = lvl && lvl.theme === 'elemental';
       ctx.save();
       this._roundRectPath(ctx, 64, 80, 1152, 562, 14);
       if (isCrystal) {
@@ -1054,6 +1076,12 @@
         tGrad.addColorStop(0.55, 'rgba(20, 12, 36, 0.78)');
         tGrad.addColorStop(1, 'rgba(10, 6, 20, 0.86)');
         ctx.fillStyle = tGrad;
+      } else if (isElemental) {
+        const eGrad = ctx.createRadialGradient(640, 310, 40, 640, 350, 660);
+        eGrad.addColorStop(0, 'rgba(24, 34, 72, 0.74)');
+        eGrad.addColorStop(0.55, 'rgba(14, 20, 48, 0.78)');
+        eGrad.addColorStop(1, 'rgba(7, 10, 28, 0.86)');
+        ctx.fillStyle = eGrad;
       } else {
         ctx.fillStyle = 'rgba(7, 13, 30, 0.72)';
       }
@@ -1062,7 +1090,9 @@
         ? 'rgba(114, 230, 255, 0.52)'
         : isTangled
           ? 'rgba(255, 93, 122, 0.44)'
-          : 'rgba(212, 175, 90, 0.44)';
+          : isElemental
+            ? 'rgba(243, 212, 131, 0.54)'
+            : 'rgba(212, 175, 90, 0.44)';
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
@@ -1070,7 +1100,9 @@
         ? 'rgba(114, 230, 255, 0.06)'
         : isTangled
           ? 'rgba(255, 93, 122, 0.055)'
-          : 'rgba(212, 175, 90, 0.05)';
+          : isElemental
+            ? 'rgba(243, 212, 131, 0.065)'
+            : 'rgba(212, 175, 90, 0.05)';
       ctx.lineWidth = 1;
       for (let gx = 136; gx < 1160; gx += 64) {
         ctx.beginPath();
@@ -1085,11 +1117,13 @@
         ctx.stroke();
       }
 
-      // Faceted quartz crystal pillars or taut tangled backdrop webbing
+      // Faceted quartz crystal pillars, tangled webbing, or elemental harmonic rings
       if (isCrystal) {
         this._renderChamberQuartzClusters(ctx);
       } else if (isTangled) {
         this._renderChamberTangledWebbing(ctx);
+      } else if (isElemental) {
+        this._renderChamberElementalAura(ctx);
       }
 
       for (const wallX of [this.bounds.left - 8, this.bounds.right]) {
@@ -1759,9 +1793,12 @@
         ctx.font = `500 11.5px ${LS.CONFIG.FONTS.ui}`;
         ctx.fillStyle = l.unlocked ? P.antiqueGoldLight : P.ivory;
         const reqTag = l.minRebounds >= 2 && !l.unlocked ? `${l.minRebounds}× ` : '';
+        const keySpec = l.comboBands
+          ? l.comboBands.map((idx) => idx + 1).join('+')
+          : String(l.bandIndex + 1);
         const label = twoCol
-          ? `${l.band.element} [${l.bandIndex + 1}] ${reqTag}${l.unlocked ? '✓' : `${l.hits}/${l.requiredHits}`}`
-          : `${l.band.element} [${l.bandIndex + 1}] ${reqTag}(${l.band.wavelengthNm}nm) ${l.unlocked ? '✓' : `· ${l.hits}/${l.requiredHits}`}`;
+          ? `${l.band.element} [${keySpec}] ${reqTag}${l.unlocked ? '✓' : `${l.hits}/${l.requiredHits}`}`
+          : `${l.band.element} [${keySpec}] ${reqTag}(${l.band.wavelengthNm}nm) ${l.unlocked ? '✓' : `· ${l.hits}/${l.requiredHits}`}`;
         ctx.fillText(label, lx + 14, ly + 0.5);
       }
 
@@ -1792,6 +1829,23 @@
           } else {
             tip = `Tip: Select Solaris [2] and bank off the Lower-Left bumper!`;
           }
+        } else if (lvl.number === 4 && nextLock) {
+          const needIdx = nextLock.comboBands
+            ? nextLock.comboBands.find((idx) => !nextLock.matchedCombo.has(idx))
+            : nextLock.bandIndex;
+          const needBand = LS.CONFIG.SPECTRAL_BANDS[needIdx] || nextLock.band;
+          if (nextLock.minRebounds >= 2) {
+            if (game.session.activeBandIndex !== needIdx) {
+              tip = `Tip: Press [${needIdx + 1}] (${needBand.element}) — Verdant needs 2× relay + center gate!`;
+            } else {
+              tip = `Tip: Time Center Warp Gate & 2× relay ${needBand.element} into Verdant!`;
+            }
+          } else if (game.session.activeBandIndex !== needIdx) {
+            tip = `Tip: ${nextLock.band.element} Combo needs [${needIdx + 1}] (${needBand.element}) next!`;
+          } else {
+            const side = nextLock.bandIndex === 0 ? 'Left' : 'Right';
+            tip = `Tip: Time ${side} Warp Gate & bank ${needBand.element} into ${nextLock.band.element}!`;
+          }
         }
       }
 
@@ -1799,6 +1853,200 @@
       ctx.font = `italic 11.5px ${LS.CONFIG.FONTS.display}`;
       ctx.fillStyle = P.antiqueGold;
       ctx.fillText(tip, x + 14, y + h - 14);
+      ctx.restore();
+    }
+
+    _renderChamberElementalAura(ctx) {
+      const cx = 640;
+      const cy = 328;
+      const rot = this.time * 0.14;
+
+      ctx.save();
+      // Soft concentric sacred resonance circles
+      ctx.strokeStyle = 'rgba(243, 212, 131, 0.08)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 138, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      ctx.setLineDash([7, 9]);
+      ctx.strokeStyle = 'rgba(104, 184, 255, 0.09)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, 198, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Subtle 5-point elemental resonance polygon inside the chamber
+      ctx.strokeStyle = 'rgba(212, 175, 90, 0.07)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i <= 5; i++) {
+        const a = ((i * 2) % 5) * ((Math.PI * 2) / 5) - Math.PI / 2;
+        const px = Math.cos(a) * 138;
+        const py = Math.sin(a) * 138;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Faint spectral halo nodes around the outer perimeter
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      for (let i = 0; i < bands.length; i++) {
+        const a = -rot * 0.7 + (i * Math.PI * 2) / bands.length - Math.PI / 2;
+        const nx = cx + Math.cos(a) * 198;
+        const ny = cy + Math.sin(a) * 198;
+        ctx.fillStyle = bands[i].glow;
+        ctx.globalAlpha = 0.16;
+        ctx.beginPath();
+        ctx.arc(nx, ny, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath();
+        ctx.arc(nx, ny, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _renderElementalResonanceFinale(ctx, lvl) {
+      const P = LS.CONFIG.PALETTE;
+      const dur = this.resonanceFinaleDuration || 1.9;
+      const p = Math.max(0, Math.min(1, 1 - this.resonanceFinale / dur));
+      const fade = p < 0.14 ? p / 0.14 : p > 0.86 ? (1 - p) / 0.14 : 1;
+      const easeOut = 1 - Math.pow(1 - Math.min(1, p * 1.35), 3);
+      const cx = 640;
+      const cy = 325;
+
+      ctx.save();
+      // 1. Subtle focus wash over playfield
+      ctx.fillStyle = `rgba(6, 10, 26, ${0.42 * fade})`;
+      ctx.fillRect(64, 80, 1152, 562);
+
+      // 2. Converging harmonic beams from every unlocked lock to resonance center
+      const locks = this.lockManager ? this.lockManager.locks : [];
+      for (let i = 0; i < locks.length; i++) {
+        const lock = locks[i];
+        const lx = lock.x;
+        const ly = lock.medallionY;
+        const grad = ctx.createLinearGradient(lx, ly, cx, cy);
+        grad.addColorStop(0, lock.band.hex);
+        grad.addColorStop(0.65, lock.band.glow);
+        grad.addColorStop(1, P.antiqueGoldLight);
+
+        ctx.save();
+        ctx.globalAlpha = 0.82 * fade;
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 3 + 2.2 * Math.sin(p * Math.PI * 3);
+        ctx.shadowColor = lock.band.hex;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(
+          lx + (cx - lx) * easeOut,
+          ly + (cy - ly) * easeOut
+        );
+        ctx.stroke();
+
+        // Travelling energy knot along each beam
+        const knotT = (p * 1.8) % 1;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(lx + (cx - lx) * knotT, ly + (cy - ly) * knotT, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3. Expanding concentric resonance shockwaves
+      for (let w = 0; w < 2; w++) {
+        const wp = Math.max(0, Math.min(1, p * 1.25 - w * 0.22));
+        if (wp <= 0) continue;
+        const r = 24 + wp * 290;
+        ctx.save();
+        ctx.globalAlpha = (1 - wp) * 0.55;
+        ctx.strokeStyle = w === 0 ? P.antiqueGoldLight : '#72e6ff';
+        ctx.lineWidth = 2.6 - wp * 1.4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. Rotating sacred elemental pentagram & 5 orbiting orbs
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(p * Math.PI * 1.25);
+      ctx.globalAlpha = fade;
+
+      const starR = 72 * (0.45 + 0.55 * easeOut);
+      const coreGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, starR * 1.35);
+      coreGrad.addColorStop(0, 'rgba(255, 248, 224, 0.88)');
+      coreGrad.addColorStop(0.35, 'rgba(243, 212, 131, 0.42)');
+      coreGrad.addColorStop(0.75, 'rgba(114, 230, 255, 0.14)');
+      coreGrad.addColorStop(1, 'rgba(114, 230, 255, 0)');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, starR * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Golden pentagram chord lines
+      ctx.strokeStyle = P.antiqueGoldLight;
+      ctx.lineWidth = 1.8;
+      ctx.shadowColor = P.antiqueGold;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      for (let i = 0; i <= 5; i++) {
+        const a = ((i * 2) % 5) * ((Math.PI * 2) / 5) - Math.PI / 2;
+        const vx = Math.cos(a) * starR;
+        const vy = Math.sin(a) * starR;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.stroke();
+
+      // 5 spectral elemental orbs on the mandala vertices
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      for (let i = 0; i < bands.length; i++) {
+        const a = (i * Math.PI * 2) / bands.length - Math.PI / 2;
+        const ox = Math.cos(a) * starR;
+        const oy = Math.sin(a) * starR;
+        ctx.fillStyle = bands[i].hex;
+        ctx.shadowColor = bands[i].hex;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 7.5 * easeOut, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 2.8 * easeOut, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 5. Harmonic Seal Banner
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(243, 212, 131, 0.72)';
+      ctx.shadowBlur = 18;
+      ctx.font = `700 22px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillStyle = P.antiqueGoldLight;
+      ctx.fillText('ELEMENTAL RESONANCE HARMONIZED', cx, cy + 108);
+      ctx.shadowBlur = 0;
+      ctx.font = `500 13px ${LS.CONFIG.FONTS.ui}`;
+      ctx.fillStyle = P.ivory;
+      ctx.fillText(
+        `${lvl ? lvl.name : 'Level 4'} · All absorption combinations attuned`,
+        cx,
+        cy + 132
+      );
+      ctx.restore();
+
       ctx.restore();
     }
 

@@ -199,27 +199,31 @@
         difficulty: 'Adept',
         difficultyLevel: 4,
         icon: 'elements',
-        maxAttempts: 7,
-        targetBandIndex: 0, // Ember Warp (650 nm)
-        requiredBands: [0, 1, 2],
+        theme: 'elemental',
+        hasResonanceFinale: true,
+        maxAttempts: 6,
+        targetBandIndex: 0, // Start on Ember Warp (650 nm)
+        requiredBands: [0, 2, 4],
         locks: [
-          { bandIndex: 0, requiredHits: 2 },
-          { bandIndex: 1, requiredHits: 1 },
-          { bandIndex: 2, requiredHits: 1 }
+          { bandIndex: 0, comboBands: [0, 1], minRebounds: 1 }, // Ember + Solaris combo
+          { bandIndex: 2, comboBands: [2, 3], minRebounds: 2 }, // Verdant + Tide 2x combo
+          { bandIndex: 4, comboBands: [4, 0], minRebounds: 1 }  // Astral + Ember combo
         ],
         bumpers: [
-          { cx: 360, cy: 452, length: 165, normalDeg: -22 },
-          { cx: 920, cy: 452, length: 165, normalDeg: -169 },
-          { cx: 245, cy: 255, length: 150, normalDeg: -21 },
-          { cx: 1035, cy: 270, length: 145, normalDeg: -152 },
-          { cx: 780, cy: 248, length: 130, normalDeg: -145 }
+          { cx: 335, cy: 455, length: 145, normalDeg: -37 },  // B0: Lower-Left -> Ember Slot (290)
+          { cx: 945, cy: 455, length: 145, normalDeg: -143 }, // B1: Lower-Right -> Astral Slot (990)
+          { cx: 195, cy: 295, length: 140, normalDeg: 14 },   // B2: Mid-Left Relay -> B3
+          { cx: 825, cy: 225, length: 145, normalDeg: -168 }, // B3: Upper-Right Prism -> Verdant Slot (640)
+          { cx: 1085, cy: 295, length: 140, normalDeg: 166 }, // B4: Mid-Right Relay -> B5
+          { cx: 455, cy: 230, length: 145, normalDeg: -12 }   // B5: Upper-Left Prism -> Verdant Slot (640)
         ],
         tangledWarps: [
-          { x1: 575, y1: 210, x2: 705, y2: 210, swayAmp: 10, moveAmp: 14, moveAxis: 'y', speed: 1.5 },
-          { x1: 550, y1: 465, x2: 730, y2: 465, swayAmp: 9, moveAmp: 20, moveAxis: 'x', speed: 1.3 },
-          { x1: 870, y1: 215, x2: 960, y2: 255, swayAmp: 8, moveAmp: 0, moveAxis: 'y', speed: 1.1 }
+          { x1: 235, y1: 265, x2: 300, y2: 265, swayAmp: 8, moveAmp: 56, moveAxis: 'x', speed: 1.35, pattern: 'sine' },
+          { x1: 980, y1: 265, x2: 1045, y2: 265, swayAmp: 8, moveAmp: 56, moveAxis: 'x', speed: 1.35, pattern: 'sine' },
+          { x1: 590, y1: 205, x2: 690, y2: 205, swayAmp: 8, moveAmp: 46, moveAxis: 'y', speed: 1.5, pattern: 'pingpong' },
+          { x1: 565, y1: 472, x2: 715, y2: 472, swayAmp: 9, moveAmp: 48, moveAxis: 'x', speed: 1.3, pattern: 'sine' }
         ],
-        description: 'Harmonize Ember (2×), Solar, and Verdant locks through angled rebounds.'
+        description: 'Fulfill absorption combinations across all 5 wavelengths to trigger Elemental Resonance!'
       },
       {
         number: 5,

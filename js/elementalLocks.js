@@ -41,12 +41,18 @@
         const band = LS.CONFIG.SPECTRAL_BANDS[spec.bandIndex];
         const t = spectrumBar.slotPositions[spec.bandIndex] ?? 0.5;
         const x = spectrumBar.x + t * spectrumBar.w;
-        const requiredHits = Math.max(1, spec.requiredHits || 1);
+        const comboBands =
+          Array.isArray(spec.comboBands) && spec.comboBands.length > 0
+            ? spec.comboBands.slice()
+            : null;
+        const requiredHits = comboBands ? comboBands.length : Math.max(1, spec.requiredHits || 1);
         const hits = alreadyCompleted ? requiredHits : 0;
 
         return {
           bandIndex: spec.bandIndex,
           band,
+          comboBands,
+          matchedCombo: new Set(alreadyCompleted && comboBands ? comboBands : []),
           x,
           slotY: spectrumBar.y,
           slotH: spectrumBar.h,
@@ -106,16 +112,20 @@
       // 2. Check proximity to each elemental lock on this level
       for (const lock of this.locks) {
         if (Math.abs(bandObj.x - lock.x) <= 34) {
-          // Exact spectral wavelength match
-          if (lock.bandIndex === bandObj.bandIndex) {
+          const isCombo = Boolean(lock.comboBands);
+          const acceptsBand = isCombo
+            ? lock.comboBands.includes(bandObj.bandIndex)
+            : lock.bandIndex === bandObj.bandIndex;
+
+          if (acceptsBand) {
             if (lock.unlocked) {
               lock.matchFlash = 0.7;
-              game.audio.playSpectralChime(lock.bandIndex, 0.1);
+              game.audio.playSpectralChime(bandObj.bandIndex, 0.1);
               this._spawnPopup(lock.x, lock.medallionY + 34, `${lock.band.element.toUpperCase()} RESONATING`, lock.band.color);
               return {
                 handled: true,
                 blockedDirect: false,
-                statusText: `${lock.band.element} Lock (${lock.band.wavelengthNm} nm) is already unlocked.`,
+                statusText: `${lock.band.element} Lock is already harmonized.`,
                 newlyCompleted: false,
                 points: 0
               };
@@ -136,13 +146,39 @@
               return {
                 handled: true,
                 blockedDirect: false,
-                statusText: `${lock.band.element} Crystal Seal requires ${lock.minRebounds}+ angled bumper rebounds (hit ${bandObj.bumperBounces}×)!`,
+                statusText: `${lock.band.element} Seal requires ${lock.minRebounds}+ angled bumper rebounds (hit ${bandObj.bumperBounces}×)!`,
                 newlyCompleted: false,
                 points: 0
               };
             }
 
-            lock.hits = Math.min(lock.requiredHits, lock.hits + 1);
+            // For combination locks, check if this specific wavelength in the combo was already matched
+            if (isCombo && lock.matchedCombo.has(bandObj.bandIndex)) {
+              const missingIdx = lock.comboBands.find((idx) => !lock.matchedCombo.has(idx));
+              const missingBand = LS.CONFIG.SPECTRAL_BANDS[missingIdx];
+              lock.matchFlash = 0.55;
+              game.audio.playSpectralChime(bandObj.bandIndex, 0.08);
+              this._spawnPopup(
+                lock.x,
+                lock.medallionY + 34,
+                `${emittedBand.wavelengthNm} READY · NEEDS ${missingBand.wavelengthNm}`,
+                missingBand.color
+              );
+              return {
+                handled: true,
+                blockedDirect: false,
+                statusText: `${emittedBand.element} (${emittedBand.wavelengthNm}nm) already bound — now match ${missingBand.element} (${missingBand.wavelengthNm}nm, Key ${missingIdx + 1})!`,
+                newlyCompleted: false,
+                points: 0
+              };
+            }
+
+            if (isCombo) {
+              lock.matchedCombo.add(bandObj.bandIndex);
+              lock.hits = lock.matchedCombo.size;
+            } else {
+              lock.hits = Math.min(lock.requiredHits, lock.hits + 1);
+            }
             lock.matchFlash = 1.0;
 
             const reboundBonus = Math.min(3, bandObj.bumperBounces - 1) * 50;
@@ -153,7 +189,7 @@
               lock.unlocked = true;
               lock.unlockPulse = 1.0;
               lock.unlockAnim = 0.01;
-              points += 100;
+              points += isCombo ? 150 : 100;
 
               this._spawnBurst(lock.x, lock.medallionY, lock.band.color, 28, true);
               this._spawnBurst(lock.x, lock.slotY + lock.slotH * 0.5, LS.CONFIG.PALETTE.antiqueGoldLight, 14, false);
@@ -178,48 +214,58 @@
                 handled: true,
                 blockedDirect: false,
                 statusText: newlyCompleted
-                  ? `All Elemental Locks unlocked! Chapter seal woven!`
-                  : `${lock.band.element} Lock (${lock.band.wavelengthNm} nm) unlocked via ${bandObj.bumperBounces}× rebound!`,
+                  ? `All Elemental Locks harmonized! Resonance achieved!`
+                  : `${lock.band.element} Lock unlocked via ${bandObj.bumperBounces}× rebound!`,
                 newlyCompleted,
                 points
               };
             }
 
-            // Partial harmonic charge (e.g., 1/2)
-            this._spawnBurst(lock.x, lock.medallionY, lock.band.color, 14, true);
+            // Partial harmonic or combo charge
+            this._spawnBurst(lock.x, lock.medallionY, emittedBand.color, 14, true);
+            const missingIdx = isCombo
+              ? lock.comboBands.find((idx) => !lock.matchedCombo.has(idx))
+              : lock.bandIndex;
+            const missingBand = LS.CONFIG.SPECTRAL_BANDS[missingIdx];
             this._spawnPopup(
               lock.x,
               lock.medallionY + 34,
-              `${lock.band.element.toUpperCase()} ${lock.hits}/${lock.requiredHits} (+${points})`,
-              lock.band.color
+              isCombo
+                ? `+${emittedBand.wavelengthNm} · NEXT ${missingBand.wavelengthNm}`
+                : `${lock.band.element.toUpperCase()} ${lock.hits}/${lock.requiredHits} (+${points})`,
+              emittedBand.color
             );
-            game.audio.playLockMatch(lock.bandIndex, lock.hits / lock.requiredHits);
+            game.audio.playLockMatch(bandObj.bandIndex, lock.hits / lock.requiredHits);
 
             return {
               handled: true,
               blockedDirect: false,
-              statusText: `${lock.band.element} Lock charged (${lock.hits}/${lock.requiredHits}) — strike once more with ${lock.band.wavelengthNm} nm!`,
+              statusText: isCombo
+                ? `${emittedBand.element} (${emittedBand.wavelengthNm}nm) bound! Now strike with ${missingBand.element} (${missingBand.wavelengthNm}nm, Key ${missingIdx + 1}).`
+                : `${lock.band.element} Lock charged (${lock.hits}/${lock.requiredHits}) — strike once more with ${lock.band.wavelengthNm} nm!`,
               newlyCompleted: false,
               points
             };
           }
 
           // Mismatched wavelength!
+          const neededText = isCombo
+            ? lock.comboBands
+                .filter((idx) => !lock.matchedCombo.has(idx))
+                .map((idx) => LS.CONFIG.SPECTRAL_BANDS[idx].wavelengthNm)
+                .join('/')
+            : String(lock.band.wavelengthNm);
+
           lock.rejectFlash = 1.0;
           lock.shake = 1.0;
           this._spawnBurst(lock.x, lock.medallionY, '#ff6b8b', 12, false);
-          this._spawnPopup(
-            lock.x,
-            lock.medallionY + 34,
-            `✕ NEEDS ${lock.band.wavelengthNm}nm`,
-            '#ff6b8b'
-          );
+          this._spawnPopup(lock.x, lock.medallionY + 34, `✕ NEEDS ${neededText}nm`, '#ff6b8b');
           game.audio.playMismatch();
 
           return {
             handled: true,
             blockedDirect: false,
-            statusText: `Wavelength mismatch (${emittedBand.wavelengthNm} nm) — ${lock.band.element} Lock requires ${lock.band.name} (${lock.band.wavelengthNm} nm, Key ${lock.bandIndex + 1}).`,
+            statusText: `Wavelength mismatch (${emittedBand.wavelengthNm} nm) — lock requires ${neededText} nm.`,
             newlyCompleted: false,
             points: 0
           };
@@ -384,19 +430,44 @@
       ctx.fillStyle = lock.unlocked ? 'rgba(255, 255, 255, 0.16)' : 'rgba(4, 7, 18, 0.55)';
       ctx.fillRect(sx, sy, slotW, sh);
 
-      // Unique Fraunhofer absorption line barcode pattern for this element
-      const lines = band.absorptionLines || [0.3, 0.7];
-      for (let i = 0; i < lines.length; i += 1) {
-        const lx = sx + lines[i] * slotW;
-        if (lock.unlocked) {
-          ctx.shadowColor = band.color;
-          ctx.shadowBlur = 12;
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(lx - 1.5, sy - 2, 3, sh + 4);
-          ctx.shadowBlur = 0;
-        } else {
-          ctx.fillStyle = '#030611';
-          ctx.fillRect(lx - 2, sy - 1, 4, sh + 2);
+      // Unique Fraunhofer absorption line barcode pattern for this element / combination
+      if (lock.comboBands) {
+        const halfW = slotW * 0.5;
+        for (let c = 0; c < lock.comboBands.length; c += 1) {
+          const cIdx = lock.comboBands[c];
+          const cBand = LS.CONFIG.SPECTRAL_BANDS[cIdx];
+          const cMatched = lock.matchedCombo.has(cIdx);
+          const subX = sx + c * halfW;
+
+          ctx.fillStyle = cMatched ? cBand.glow.replace('0.45', '0.35') : 'rgba(4, 7, 18, 0.5)';
+          ctx.fillRect(subX, sy, halfW, sh);
+
+          const cLines = cBand.absorptionLines || [0.35, 0.65];
+          for (let i = 0; i < Math.min(2, cLines.length); i += 1) {
+            const lx = subX + ((i + 0.6) / 2.2) * halfW;
+            if (cMatched) {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(lx - 1.5, sy - 1, 3, sh + 2);
+            } else {
+              ctx.fillStyle = '#02050e';
+              ctx.fillRect(lx - 1.8, sy - 1, 3.6, sh + 2);
+            }
+          }
+        }
+      } else {
+        const lines = band.absorptionLines || [0.3, 0.7];
+        for (let i = 0; i < lines.length; i += 1) {
+          const lx = sx + lines[i] * slotW;
+          if (lock.unlocked) {
+            ctx.shadowColor = band.color;
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(lx - 1.5, sy - 2, 3, sh + 4);
+            ctx.shadowBlur = 0;
+          } else {
+            ctx.fillStyle = '#030611';
+            ctx.fillRect(lx - 2, sy - 1, 4, sh + 2);
+          }
         }
       }
 
@@ -500,14 +571,17 @@
       // Wavelength + Requirement Tag beneath Medallion
       const tagText = lock.unlocked
         ? `✓ ${band.wavelengthNm}`
-        : lock.minRebounds >= 2
-          ? `${lock.minRebounds}× · ${band.wavelengthNm}`
-          : lock.requiredHits > 1
-            ? `${band.wavelengthNm} · ${lock.hits}/${lock.requiredHits}`
-            : `${band.wavelengthNm}nm`;
+        : lock.comboBands
+          ? lock.comboBands.map((idx) => LS.CONFIG.SPECTRAL_BANDS[idx].wavelengthNm).join('+')
+          : lock.minRebounds >= 2
+            ? `${lock.minRebounds}× · ${band.wavelengthNm}`
+            : lock.requiredHits > 1
+              ? `${band.wavelengthNm} · ${lock.hits}/${lock.requiredHits}`
+              : `${band.wavelengthNm}nm`;
 
+      const pillW = lock.comboBands && !lock.unlocked ? 76 : 62;
       ctx.fillStyle = lock.unlocked ? P.antiqueGoldLight : 'rgba(5, 10, 24, 0.92)';
-      this._roundRectPath(ctx, -31, r + 5, 62, 17, 8.5);
+      this._roundRectPath(ctx, -pillW * 0.5, r + 5, pillW, 17, 8.5);
       ctx.fill();
       ctx.strokeStyle = lock.unlocked ? P.antiqueGoldLight : band.color;
       ctx.lineWidth = 1;
@@ -515,9 +589,27 @@
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 10px ${LS.CONFIG.FONTS.mono}`;
+      ctx.font = `700 ${lock.comboBands && !lock.unlocked ? '9.5' : '10'}px ${LS.CONFIG.FONTS.mono}`;
       ctx.fillStyle = lock.unlocked ? '#071024' : band.color;
       ctx.fillText(tagText, 0, r + 14);
+
+      // Combination Lock Color Pips above/beside tag
+      if (lock.comboBands && !lock.unlocked) {
+        const pipY = r + 29;
+        for (let c = 0; c < lock.comboBands.length; c += 1) {
+          const cIdx = lock.comboBands[c];
+          const cBand = LS.CONFIG.SPECTRAL_BANDS[cIdx];
+          const px = (c - (lock.comboBands.length - 1) * 0.5) * 16;
+          const matched = lock.matchedCombo.has(cIdx);
+          ctx.fillStyle = matched ? cBand.color : 'rgba(8, 16, 36, 0.9)';
+          ctx.strokeStyle = cBand.color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(px, pipY, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
 
       ctx.restore();
     }
