@@ -52,6 +52,7 @@
           slotH: spectrumBar.h,
           medallionY: spectrumBar.y + spectrumBar.h + 28,
           requiredHits,
+          minRebounds: Math.max(1, spec.minRebounds || 1),
           hits,
           unlocked: alreadyCompleted,
           displayCharge: alreadyCompleted ? 1 : 0,
@@ -115,6 +116,27 @@
                 handled: true,
                 blockedDirect: false,
                 statusText: `${lock.band.element} Lock (${lock.band.wavelengthNm} nm) is already unlocked.`,
+                newlyCompleted: false,
+                points: 0
+              };
+            }
+
+            // Level-specific completion condition: multi-rebound crystal seal check
+            if (bandObj.bumperBounces < lock.minRebounds) {
+              lock.rejectFlash = 0.85;
+              lock.shake = 0.8;
+              this._spawnBurst(lock.x, lock.medallionY, '#72e6ff', 12, false);
+              this._spawnPopup(
+                lock.x,
+                lock.medallionY + 34,
+                `NEEDS ${lock.minRebounds}× REBOUND`,
+                '#72e6ff'
+              );
+              game.audio.playMismatch();
+              return {
+                handled: true,
+                blockedDirect: false,
+                statusText: `${lock.band.element} Crystal Seal requires ${lock.minRebounds}+ angled bumper rebounds (hit ${bandObj.bumperBounces}×)!`,
                 newlyCompleted: false,
                 points: 0
               };
@@ -437,10 +459,31 @@
       ctx.fill();
       ctx.shadowBlur = 0;
 
-      // Base Rim
-      ctx.strokeStyle = lock.rejectFlash > 0.2 ? '#ff6b8b' : 'rgba(212, 175, 90, 0.38)';
-      ctx.lineWidth = 2;
+      // Base Rim (faceted octagon aura if minRebounds >= 2)
+      ctx.strokeStyle =
+        lock.rejectFlash > 0.2
+          ? '#ff6b8b'
+          : lock.minRebounds >= 2 && !lock.unlocked
+            ? '#72e6ff'
+            : 'rgba(212, 175, 90, 0.38)';
+      ctx.lineWidth = lock.minRebounds >= 2 && !lock.unlocked ? 2.2 : 2;
       ctx.stroke();
+
+      if (lock.minRebounds >= 2 && !lock.unlocked) {
+        ctx.save();
+        ctx.rotate(time * 0.4);
+        ctx.strokeStyle = 'rgba(114, 230, 255, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let i = 0; i <= 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2;
+          const cr = r + 5;
+          if (i === 0) ctx.moveTo(Math.cos(a) * cr, Math.sin(a) * cr);
+          else ctx.lineTo(Math.cos(a) * cr, Math.sin(a) * cr);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Radial Charge Progress Arc
       if (lock.displayCharge > 0.01) {
@@ -457,9 +500,11 @@
       // Wavelength + Requirement Tag beneath Medallion
       const tagText = lock.unlocked
         ? `✓ ${band.wavelengthNm}`
-        : lock.requiredHits > 1
-          ? `${band.wavelengthNm} · ${lock.hits}/${lock.requiredHits}`
-          : `${band.wavelengthNm}nm`;
+        : lock.minRebounds >= 2
+          ? `${lock.minRebounds}× · ${band.wavelengthNm}`
+          : lock.requiredHits > 1
+            ? `${band.wavelengthNm} · ${lock.hits}/${lock.requiredHits}`
+            : `${band.wavelengthNm}nm`;
 
       ctx.fillStyle = lock.unlocked ? P.antiqueGoldLight : 'rgba(5, 10, 24, 0.92)';
       this._roundRectPath(ctx, -31, r + 5, 62, 17, 8.5);

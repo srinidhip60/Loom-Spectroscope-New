@@ -706,12 +706,17 @@
      * @param {number} activeBandIndex
      * @param {string|null} hoveredHotspotId
      */
-    render(ctx, activeBandIndex = 3, hoveredHotspotId = null) {
+    render(ctx, activeBandIndex = 3, hoveredHotspotId = null, theme = 'loft') {
       const bands = LS.CONFIG.SPECTRAL_BANDS;
       const activeBand = bands[((activeBandIndex % bands.length) + bands.length) % bands.length];
 
       // 1. Blit pre-baked loft architecture
       ctx.drawImage(this._staticCanvas, 0, 0);
+
+      // Optional Crystal-themed Loft Atmosphere (Level 2+)
+      if (theme === 'crystal') {
+        this._renderCrystalLoftAtmosphere(ctx);
+      }
 
       // 2. Twinkling skylight stars
       this._renderSkylightStars(ctx);
@@ -749,6 +754,43 @@
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _renderCrystalLoftAtmosphere(ctx) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // Cool sapphire-amethyst crystal wash across the loft
+      const wash = ctx.createRadialGradient(640, 290, 40, 640, 320, 640);
+      wash.addColorStop(0, 'rgba(114, 230, 255, 0.14)');
+      wash.addColorStop(0.6, 'rgba(183, 133, 255, 0.10)');
+      wash.addColorStop(1, 'rgba(20, 40, 90, 0.04)');
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      // Faceted quartz crystal clusters framing the left & right timber posts
+      const spires = [
+        [72, 510, 28, 125, '#72e6ff'],
+        [98, 514, 22, 92, '#b785ff'],
+        [1180, 510, -28, 130, '#72e6ff'],
+        [1156, 514, -22, 96, '#b785ff']
+      ];
+      for (const [bx, by, w, h, color] of spires) {
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.24;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + w * 0.45, by - h);
+        ctx.lineTo(bx + w, by - h * 0.22);
+        ctx.lineTo(bx + w * 0.7, by);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(220, 248, 255, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
       }
       ctx.restore();
     }

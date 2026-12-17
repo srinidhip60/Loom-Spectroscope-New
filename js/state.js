@@ -313,10 +313,12 @@
       const bands = LS.CONFIG.SPECTRAL_BANDS;
       const activeBand = bands[game.session.activeBandIndex];
 
+      const lvl = game.getCurrentLevel();
       game.loft.render(
         ctx,
         game.session.activeBandIndex,
-        this.hoveredHotspot ? this.hoveredHotspot.id : null
+        this.hoveredHotspot ? this.hoveredHotspot.id : null,
+        lvl.theme || 'loft'
       );
 
       // Reusable In-Game HUD

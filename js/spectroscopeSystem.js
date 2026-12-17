@@ -947,7 +947,8 @@
             hitTop: true,
             endX: x,
             endY: this.spectrumBar.y + this.spectrumBar.h + 4,
-            validIndirect: bumperBounces >= 1
+            validIndirect: bumperBounces >= 1,
+            reboundCount: bumperBounces
           };
         }
 
@@ -960,7 +961,8 @@
             hitTop: false,
             endX: x,
             endY: this.bounds.bottom,
-            validIndirect: bumperBounces >= 1
+            validIndirect: bumperBounces >= 1,
+            reboundCount: bumperBounces
           };
         }
       }
@@ -973,7 +975,8 @@
         hitTop: false,
         endX: x,
         endY: y,
-        validIndirect: bumperBounces >= 1
+        validIndirect: bumperBounces >= 1,
+        reboundCount: bumperBounces
       };
     }
 
@@ -981,13 +984,14 @@
       const lvl = game.getCurrentLevel();
       const activeBand = LS.CONFIG.SPECTRAL_BANDS[game.session.activeBandIndex];
 
-      // 1. Fantasy Weaving Loft behind framed chamber
-      game.loft.render(ctx, game.session.activeBandIndex, null);
-      ctx.fillStyle = 'rgba(5, 9, 20, 0.8)';
+      // 1. Fantasy Weaving Loft behind framed chamber (crystal-themed on Level 2)
+      const isCrystal = lvl.theme === 'crystal';
+      game.loft.render(ctx, game.session.activeBandIndex, null, lvl.theme || 'loft');
+      ctx.fillStyle = isCrystal ? 'rgba(6, 14, 38, 0.74)' : 'rgba(5, 9, 20, 0.8)';
       ctx.fillRect(0, 0, this.width, this.height);
 
       // 2. Loom Chamber Frame
-      this._renderPlayfieldFrame(ctx);
+      this._renderPlayfieldFrame(ctx, lvl);
 
       // 3. Top Absorption Spectrum Bar & Direct-Path Shield Barrier
       this._renderAbsorptionSpectrum(ctx);
@@ -999,7 +1003,7 @@
       this._renderAimPreview(ctx, activeBand, game.session.activeBandIndex);
 
       // 6. Angled Bumper Walls & Tangled Warp Obstacles
-      this._renderAngledBumpers(ctx);
+      this._renderAngledBumpers(ctx, lvl);
       this.warpManager.render(ctx);
 
       // 7. Horizontal Weft Rail & Shuttle-Weft Spectroscope
@@ -1032,17 +1036,26 @@
       }
     }
 
-    _renderPlayfieldFrame(ctx) {
+    _renderPlayfieldFrame(ctx, lvl) {
       const P = LS.CONFIG.PALETTE;
+      const isCrystal = lvl && lvl.theme === 'crystal';
       ctx.save();
       this._roundRectPath(ctx, 64, 80, 1152, 562, 14);
-      ctx.fillStyle = 'rgba(7, 13, 30, 0.72)';
+      if (isCrystal) {
+        const cGrad = ctx.createRadialGradient(640, 290, 40, 640, 350, 660);
+        cGrad.addColorStop(0, 'rgba(18, 42, 92, 0.72)');
+        cGrad.addColorStop(0.55, 'rgba(11, 22, 56, 0.76)');
+        cGrad.addColorStop(1, 'rgba(6, 12, 32, 0.82)');
+        ctx.fillStyle = cGrad;
+      } else {
+        ctx.fillStyle = 'rgba(7, 13, 30, 0.72)';
+      }
       ctx.fill();
-      ctx.strokeStyle = 'rgba(212, 175, 90, 0.44)';
+      ctx.strokeStyle = isCrystal ? 'rgba(114, 230, 255, 0.52)' : 'rgba(212, 175, 90, 0.44)';
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(212, 175, 90, 0.05)';
+      ctx.strokeStyle = isCrystal ? 'rgba(114, 230, 255, 0.06)' : 'rgba(212, 175, 90, 0.05)';
       ctx.lineWidth = 1;
       for (let gx = 136; gx < 1160; gx += 64) {
         ctx.beginPath();
@@ -1057,14 +1070,65 @@
         ctx.stroke();
       }
 
+      // Faceted quartz crystal pillars along the uprights for crystal-themed levels
+      if (isCrystal) {
+        this._renderChamberQuartzClusters(ctx);
+      }
+
       for (const wallX of [this.bounds.left - 8, this.bounds.right]) {
         const g = ctx.createLinearGradient(wallX, 0, wallX + 8, 0);
-        g.addColorStop(0, '#6a4b1f');
-        g.addColorStop(0.5, P.antiqueGoldLight);
-        g.addColorStop(1, '#583d16');
+        if (isCrystal) {
+          g.addColorStop(0, '#3a6fa8');
+          g.addColorStop(0.5, '#b8f3ff');
+          g.addColorStop(1, '#6854a8');
+        } else {
+          g.addColorStop(0, '#6a4b1f');
+          g.addColorStop(0.5, P.antiqueGoldLight);
+          g.addColorStop(1, '#583d16');
+        }
         ctx.fillStyle = g;
         ctx.fillRect(wallX, 94, 8, 536);
       }
+      ctx.restore();
+    }
+
+    _renderChamberQuartzClusters(ctx) {
+      const clusters = [
+        // Left chamber crystal facets
+        { x: 96, y: 196, dx: 24, dy: -36, h: 52, color: 'rgba(114, 230, 255, 0.22)' },
+        { x: 96, y: 392, dx: 28, dy: 28, h: 64, color: 'rgba(183, 133, 255, 0.2)' },
+        { x: 96, y: 520, dx: 20, dy: -24, h: 42, color: 'rgba(114, 230, 255, 0.18)' },
+        // Right chamber crystal facets
+        { x: 1184, y: 196, dx: -24, dy: -32, h: 50, color: 'rgba(183, 133, 255, 0.22)' },
+        { x: 1184, y: 395, dx: -28, dy: 26, h: 60, color: 'rgba(114, 230, 255, 0.2)' },
+        { x: 1184, y: 515, dx: -20, dy: -22, h: 40, color: 'rgba(183, 133, 255, 0.18)' }
+      ];
+
+      ctx.save();
+      for (const c of clusters) {
+        ctx.fillStyle = c.color;
+        ctx.strokeStyle = 'rgba(205, 245, 255, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y - c.h * 0.45);
+        ctx.lineTo(c.x + c.dx, c.y + c.dy * 0.3);
+        ctx.lineTo(c.x, c.y + c.h * 0.45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Faint diagonal prismatic caustics
+      ctx.globalCompositeOperation = 'screen';
+      const shimmer = 0.05 + 0.02 * Math.sin(this.time * 1.4);
+      ctx.fillStyle = `rgba(114, 230, 255, ${shimmer.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(140, 148);
+      ctx.lineTo(290, 148);
+      ctx.lineTo(520, 628);
+      ctx.lineTo(360, 628);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
@@ -1129,8 +1193,9 @@
       this.lockManager.render(ctx, this.time);
     }
 
-    _renderAngledBumpers(ctx) {
+    _renderAngledBumpers(ctx, lvl) {
       const P = LS.CONFIG.PALETTE;
+      const isCrystal = lvl && lvl.theme === 'crystal';
 
       for (const b of this.bumpers) {
         ctx.save();
@@ -1146,23 +1211,41 @@
           ctx.shadowColor = b.lastHitColor;
           ctx.shadowBlur = 18 * b.hitGlow + 6;
         } else {
-          ctx.shadowColor = 'rgba(114, 230, 255, 0.22)';
-          ctx.shadowBlur = 10;
+          ctx.shadowColor = isCrystal ? 'rgba(130, 232, 255, 0.34)' : 'rgba(114, 230, 255, 0.22)';
+          ctx.shadowBlur = isCrystal ? 13 : 10;
         }
 
         // Beveled Bumper Capsule Body
         this._roundRectPath(ctx, -half, -r, b.length, r * 2, r);
         const barGrad = ctx.createLinearGradient(0, -r, 0, r);
-        barGrad.addColorStop(0, b.hitGlow > 0.1 ? '#ffffff' : '#8ce8ff');
-        barGrad.addColorStop(0.5, '#1d3670');
-        barGrad.addColorStop(1, '#d4af5a');
+        if (isCrystal) {
+          barGrad.addColorStop(0, b.hitGlow > 0.1 ? '#ffffff' : '#b8f4ff');
+          barGrad.addColorStop(0.5, '#2b4f9c');
+          barGrad.addColorStop(1, '#b785ff');
+        } else {
+          barGrad.addColorStop(0, b.hitGlow > 0.1 ? '#ffffff' : '#8ce8ff');
+          barGrad.addColorStop(0.5, '#1d3670');
+          barGrad.addColorStop(1, '#d4af5a');
+        }
         ctx.fillStyle = barGrad;
         ctx.fill();
         ctx.shadowBlur = 0;
 
-        ctx.strokeStyle = b.hitGlow > 0.1 ? '#ffffff' : P.antiqueGoldLight;
+        ctx.strokeStyle = b.hitGlow > 0.1 ? '#ffffff' : isCrystal ? '#a6eeff' : P.antiqueGoldLight;
         ctx.lineWidth = b.hitGlow > 0.1 ? 2.2 : 1.5;
         ctx.stroke();
+
+        // Crystal facet ticks on crystal-themed bumpers
+        if (isCrystal) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.lineWidth = 1;
+          for (let fx = -half + 24; fx <= half - 24; fx += 26) {
+            ctx.beginPath();
+            ctx.moveTo(fx - 5, -r + 1);
+            ctx.lineTo(fx + 5, r - 1);
+            ctx.stroke();
+          }
+        }
 
         // Specular center mirror strip
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
@@ -1257,11 +1340,20 @@
         ctx.stroke();
       } else if (preview.hitTop) {
         if (preview.validIndirect) {
-          ctx.strokeStyle = LS.CONFIG.PALETTE.antiqueGoldLight;
+          ctx.strokeStyle = preview.reboundCount >= 2 ? '#72e6ff' : LS.CONFIG.PALETTE.antiqueGoldLight;
           ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.arc(preview.endX, preview.endY, 8, 0, Math.PI * 2);
           ctx.stroke();
+
+          if (preview.reboundCount >= 2) {
+            ctx.strokeStyle = LS.CONFIG.PALETTE.antiqueGoldLight;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(preview.endX, preview.endY, 12.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
           ctx.fillStyle = activeBand.color;
           ctx.beginPath();
           ctx.arc(preview.endX, preview.endY, 4, 0, Math.PI * 2);
@@ -1628,22 +1720,31 @@
         ctx.textAlign = 'left';
         ctx.font = `500 11.5px ${LS.CONFIG.FONTS.ui}`;
         ctx.fillStyle = l.unlocked ? P.antiqueGoldLight : P.ivory;
+        const reqTag = l.minRebounds >= 2 && !l.unlocked ? `${l.minRebounds}× ` : '';
         const label = twoCol
-          ? `${l.band.element} [${l.bandIndex + 1}] ${l.unlocked ? '✓' : `${l.hits}/${l.requiredHits}`}`
-          : `${l.band.element} Lock (${l.band.wavelengthNm}nm · Key ${l.bandIndex + 1}) ${l.unlocked ? '✓' : `· ${l.hits}/${l.requiredHits}`}`;
+          ? `${l.band.element} [${l.bandIndex + 1}] ${reqTag}${l.unlocked ? '✓' : `${l.hits}/${l.requiredHits}`}`
+          : `${l.band.element} [${l.bandIndex + 1}] ${reqTag}(${l.band.wavelengthNm}nm) ${l.unlocked ? '✓' : `· ${l.hits}/${l.requiredHits}`}`;
         ctx.fillText(label, lx + 14, ly + 0.5);
       }
 
-      // Beginner Coaching Tip for Level 1 (or concise indirect-rebound reminder)
+      // Dynamic Level Coaching Tip
       let tip = 'Bank rays off angled bumpers — direct paths are blocked.';
-      if (lvl.number === 1 && !this.levelCompleted) {
+      if (!this.levelCompleted) {
         const nextLock = locks.find((l) => !l.unlocked);
-        if (nextLock) {
+        if (lvl.number === 1 && nextLock) {
           if (game.session.activeBandIndex !== nextLock.bandIndex) {
             tip = `Tip: Press [${nextLock.bandIndex + 1}] (${nextLock.band.element}) & aim at a bumper!`;
           } else {
             const sideHint = nextLock.bandIndex === 1 ? 'Left' : 'Right';
             tip = `Tip: Aim at ${sideHint} Bumper until ◎ shows, then Click!`;
+          }
+        } else if (lvl.number === 2 && nextLock) {
+          if (nextLock.minRebounds >= 2) {
+            tip = `Tip: Select Ember [1], aim at Upper-Right Relay → Upper-Left Prism!`;
+          } else if (game.session.activeBandIndex !== nextLock.bandIndex) {
+            tip = `Tip: Press [${nextLock.bandIndex + 1}] (${nextLock.band.element}) & aim at a lower bumper!`;
+          } else {
+            tip = `Tip: Bank ${nextLock.band.element} off the ${nextLock.bandIndex === 1 ? 'Lower-Left' : 'Lower-Right'} Crystal!`;
           }
         }
       }

@@ -141,24 +141,26 @@
         difficulty: 'Apprentice',
         difficultyLevel: 2,
         icon: 'crystal',
+        theme: 'crystal',
         maxAttempts: 6,
-        targetBandIndex: 1, // Saffron Weft (590 nm)
-        requiredBands: [1, 3],
+        targetBandIndex: 1, // Start on Solar (590 nm)
+        requiredBands: [0, 1, 3],
         locks: [
-          { bandIndex: 1, requiredHits: 1 },
-          { bandIndex: 3, requiredHits: 1 }
+          { bandIndex: 0, requiredHits: 1, minRebounds: 2 }, // Ember requires 2x crystal rebound!
+          { bandIndex: 1, requiredHits: 1, minRebounds: 1 },
+          { bandIndex: 3, requiredHits: 1, minRebounds: 1 }
         ],
         bumpers: [
-          { cx: 335, cy: 445, length: 165, normalDeg: -23 },
-          { cx: 945, cy: 445, length: 165, normalDeg: -157 },
-          { cx: 230, cy: 265, length: 145, normalDeg: -40 },
-          { cx: 1050, cy: 265, length: 145, normalDeg: -140 }
+          { cx: 350, cy: 445, length: 165, normalDeg: -22 },  // B0: Lower-Left -> Solar (465)
+          { cx: 920, cy: 445, length: 165, normalDeg: -159 }, // B1: Lower-Right -> Tide (815)
+          { cx: 1020, cy: 270, length: 145, normalDeg: 161 }, // B2: Mid-Right Crystal Relay -> B3
+          { cx: 235, cy: 225, length: 155, normalDeg: -29 }   // B3: Upper-Left Prism -> Ember (290)
         ],
         tangledWarps: [
-          { x1: 575, y1: 228, x2: 705, y2: 228, swayAmp: 9, moveAmp: 14, moveAxis: 'y', speed: 1.3 },
-          { x1: 560, y1: 455, x2: 720, y2: 455, swayAmp: 9, moveAmp: 0, moveAxis: 'x', speed: 1.0 }
+          { x1: 575, y1: 184, x2: 705, y2: 184, swayAmp: 8, moveAmp: 12, moveAxis: 'x', speed: 1.3 },
+          { x1: 560, y1: 455, x2: 720, y2: 455, swayAmp: 9, moveAmp: 14, moveAxis: 'y', speed: 1.2 }
         ],
-        description: 'Bank Solar and Tide rays off twin angled crystal walls to unlock both seals.'
+        description: 'Unlock 3 seals: bank Ember [1] across 2 crystal walls (Right Relay → Upper-Left Prism)!'
       },
       {
         number: 3,
