@@ -68,10 +68,17 @@
       this.rings = [];
       this.levelCompleted = false;
 
-      // Direct-path, hazard failure, resonance & grand finale, victory feedback
+      // Direct-path, hazard failure, resonance & grand finale, shake & victory feedback
       this.shieldFlash = 0;
       this.shieldFlashX = 640;
       this.failureFlash = 0;
+      this.shakeTime = 0;
+      this.shakeDuration = 0.25;
+      this.shakeIntensity = 0;
+      this._trailSparkTimer = 0;
+      this._maxSparks = 140;
+      this._chamberMotes = this._createChamberMotes(26);
+      this._victorySparkles = this._createVictorySparkles(20);
       this.outOfAttempts = false;
       this.resonanceFinale = 0;
       this.resonanceFinaleDuration = 1.9;
@@ -159,6 +166,9 @@
       this.warpManager.loadForLevel(lvl);
       this.shieldFlash = 0;
       this.failureFlash = 0;
+      this.shakeTime = 0;
+      this.shakeIntensity = 0;
+      this._trailSparkTimer = 0;
       this.outOfAttempts = false;
       this.resonanceFinale = 0;
       this.grandFinale = 0;
@@ -196,6 +206,50 @@
       this.statusTimer = duration;
     }
 
+    _createChamberMotes(count) {
+      const motes = [];
+      for (let i = 0; i < count; i += 1) {
+        const s1 = Math.abs(Math.sin(i * 27.13) * 43758.54) % 1;
+        const s2 = Math.abs(Math.cos(i * 53.71) * 19283.17) % 1;
+        motes.push({
+          x: 110 + s1 * 1060,
+          y: 155 + s2 * 465,
+          vx: (i % 2 === 0 ? 1 : -1) * (3.5 + (i % 4) * 1.6),
+          vy: -(5.5 + (i % 5) * 2.1),
+          size: 1.0 + (i % 3) * 0.65,
+          alpha: 0.14 + (i % 4) * 0.06,
+          phase: i * 0.9,
+          isGold: i % 3 === 0
+        });
+      }
+      return motes;
+    }
+
+    _createVictorySparkles(count) {
+      const list = [];
+      for (let i = 0; i < count; i += 1) {
+        const angle = (i / count) * Math.PI * 2;
+        const ring = i % 2 === 0 ? 1 : 0.72;
+        list.push({
+          angle,
+          radiusX: (322 + (i % 3) * 22) * ring,
+          radiusY: (242 + (i % 3) * 16) * ring,
+          phase: i * 0.75,
+          size: 2.2 + (i % 3) * 1.1,
+          bandIndex: i % LS.CONFIG.SPECTRAL_BANDS.length
+        });
+      }
+      return list;
+    }
+
+    _triggerShake(intensity, duration = 0.22) {
+      if (intensity >= this.shakeIntensity || this.shakeTime <= 0.02) {
+        this.shakeIntensity = intensity;
+        this.shakeDuration = Math.max(0.08, duration);
+        this.shakeTime = this.shakeDuration;
+      }
+    }
+
     update(game, dt) {
       this.time += dt;
       if (this.statusTimer > 0) this.statusTimer = Math.max(0, this.statusTimer - dt);
@@ -204,6 +258,17 @@
       if (this.shuttle.pulse > 0) this.shuttle.pulse = Math.max(0, this.shuttle.pulse - dt * 3);
       if (this.shieldFlash > 0) this.shieldFlash = Math.max(0, this.shieldFlash - dt * 2.8);
       if (this.failureFlash > 0) this.failureFlash = Math.max(0, this.failureFlash - dt * 2.2);
+      if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+
+      const moteLimit = game.session.reducedParticles ? 10 : this._chamberMotes.length;
+      for (let i = 0; i < moteLimit; i += 1) {
+        const m = this._chamberMotes[i];
+        m.x += m.vx * dt + Math.sin(this.time * 0.9 + m.phase) * 3.5 * dt;
+        m.y += m.vy * dt;
+        if (m.y < 150) m.y = 625;
+        if (m.x < 102) m.x = 1178;
+        if (m.x > 1178) m.x = 102;
+      }
 
       for (const b of this.bumpers) {
         if (b.hitGlow > 0) b.hitGlow = Math.max(0, b.hitGlow - dt * 2.5);
@@ -243,6 +308,7 @@
           this.victoryDelay = -1;
           this.showVictory = true;
           this.victoryAnim = 0;
+          this._spawnVictoryCelebrate(game.getCurrentLevel(), game.session.reducedParticles);
         }
       }
       if (this.showVictory) {
@@ -666,6 +732,12 @@
     _updateBands(game, dt) {
       const subSteps = 4;
       const stepDt = dt / subSteps;
+      this._maxSparks = game.session.reducedParticles ? 60 : 140;
+      this._trailSparkTimer += dt;
+      const emitTrailSpark = this._trailSparkTimer >= (game.session.reducedParticles ? 0.055 : 0.025);
+      if (emitTrailSpark) {
+        this._trailSparkTimer = 0;
+      }
 
       for (const b of this.bands) {
         if (!b.alive) continue;
@@ -687,6 +759,7 @@
             b.trail.push({ x: warpHit.hx, y: warpHit.hy });
             b.alive = false;
             this.failureFlash = 1.0;
+            this._triggerShake(9.5, 0.28);
             this.warpManager.triggerFailureEffect(warpHit.warp, warpHit.hx, warpHit.hy, bandColor);
             game.audio.playHazardHit();
 
@@ -722,7 +795,8 @@
 
             bumperHit.bumper.hitGlow = 1;
             bumperHit.bumper.lastHitColor = bandColor;
-            this._spawnCollisionEffects(bumperHit.hx, bumperHit.hy, bandColor, 14, true);
+            this._spawnReboundBurst(bumperHit.hx, bumperHit.hy, bandColor, b.bumperBounces);
+            this._triggerShake(b.bumperBounces >= 2 ? 4.0 : 2.3, 0.14);
             game.audio.playSpectralChime(b.bandIndex, 0.09);
             continue;
           }
@@ -791,6 +865,19 @@
         while (b.trail.length > 28) {
           b.trail.shift();
         }
+
+        if (b.alive && emitTrailSpark && this.sparks.length < this._maxSparks) {
+          this.sparks.push({
+            x: b.x + (Math.random() - 0.5) * 6,
+            y: b.y + (Math.random() - 0.5) * 6,
+            vx: -b.vx * 0.08 + (Math.random() - 0.5) * 24,
+            vy: -b.vy * 0.08 + (Math.random() - 0.5) * 24,
+            life: 0.24 + Math.random() * 0.16,
+            maxLife: 0.4,
+            color: b.bumperBounces > 0 && Math.random() > 0.65 ? '#f6df9d' : bandColor,
+            size: 1.4 + Math.random() * 1.4
+          });
+        }
       }
 
       if (this.bands.length > 24) {
@@ -810,6 +897,7 @@
           this.spectrumBar.x,
           Math.min(this.spectrumBar.x + this.spectrumBar.w, bandObj.x)
         );
+        this._triggerShake(4.2, 0.16);
         this._spawnCollisionEffects(bandObj.x, this.spectrumBar.y + this.spectrumBar.h + 4, '#ff6b8b', 14, true);
         game.audio.playShuttleClick();
       }
@@ -821,6 +909,7 @@
       if (result.newlyCompleted && !this.levelCompleted) {
         this.levelCompleted = true;
         game.completeLevel(lvl.number);
+        this._triggerShake(lvl.hasGrandFinale ? 11.0 : 7.0, 0.42);
         if (lvl.hasGrandFinale) {
           this.grandFinale = this.grandFinaleDuration;
           this.victoryDelay = 3.85;
@@ -843,8 +932,60 @@
       }
     }
 
-    _spawnCollisionEffects(x, y, color, count, withRing) {
+    _spawnReboundBurst(x, y, color, bounceCount) {
+      const gold = LS.CONFIG.PALETTE.antiqueGoldLight;
+      const count = bounceCount >= 2 ? 20 : 15;
       for (let i = 0; i < count; i += 1) {
+        if (this.sparks.length >= this._maxSparks) break;
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.45;
+        const speed = 65 + Math.random() * (bounceCount >= 2 ? 190 : 155);
+        this.sparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 0.34 + Math.random() * 0.34,
+          maxLife: 0.68,
+          color: i % 3 === 0 ? gold : color,
+          size: 1.9 + Math.random() * 2.2
+        });
+      }
+      this.rings.push({
+        x,
+        y,
+        radius: 6,
+        maxRadius: bounceCount >= 2 ? 48 : 38,
+        life: 0.42,
+        maxLife: 0.42,
+        color
+      });
+      if (bounceCount >= 2) {
+        this.rings.push({
+          x,
+          y,
+          radius: 4,
+          maxRadius: 30,
+          life: 0.32,
+          maxLife: 0.32,
+          color: gold
+        });
+      }
+    }
+
+    _spawnVictoryCelebrate(lvl, reducedParticles) {
+      const locks = this.lockManager ? this.lockManager.locks : [];
+      const burstPerLock = reducedParticles ? 10 : 20;
+      for (const lock of locks) {
+        this._spawnCollisionEffects(lock.x, lock.medallionY, lock.band.color, burstPerLock, true);
+      }
+      const centerColor = lvl && lvl.theme === 'grand' ? '#f6df9d' : '#72e6ff';
+      this._spawnCollisionEffects(640, 290, centerColor, reducedParticles ? 12 : 24, true);
+    }
+
+    _spawnCollisionEffects(x, y, color, count, withRing) {
+      const cap = this._maxSparks || 140;
+      for (let i = 0; i < count; i += 1) {
+        if (this.sparks.length >= cap) break;
         const angle = (i / count) * Math.PI * 2 + Math.random() * 0.55;
         const speed = 50 + Math.random() * 155;
         this.sparks.push({
@@ -1031,8 +1172,18 @@
       ctx.fillStyle = isCrystal ? 'rgba(6, 14, 38, 0.74)' : 'rgba(5, 9, 20, 0.8)';
       ctx.fillRect(0, 0, this.width, this.height);
 
-      // 2. Loom Chamber Frame
-      this._renderPlayfieldFrame(ctx, lvl);
+      // Subtle Screen Shake offset on chamber gameplay layers
+      ctx.save();
+      if (this.shakeTime > 0 && this.shakeIntensity > 0) {
+        const decay = this.shakeTime / Math.max(0.05, this.shakeDuration);
+        const mag = this.shakeIntensity * decay;
+        const sx = Math.sin(this.time * 68) * mag;
+        const sy = Math.cos(this.time * 83) * mag * 0.78;
+        ctx.translate(sx, sy);
+      }
+
+      // 2. Loom Chamber Frame + Floating Chamber Stardust
+      this._renderPlayfieldFrame(ctx, lvl, game.session.reducedParticles);
 
       // 3. Top Absorption Spectrum Bar & Direct-Path Shield Barrier
       this._renderAbsorptionSpectrum(ctx);
@@ -1068,6 +1219,7 @@
       } else if (this.resonanceFinale > 0.01) {
         this._renderElementalResonanceFinale(ctx, lvl);
       }
+      ctx.restore();
 
       // 10. Reusable In-Game HUD & Level Objectives Card
       game.hud.render(game, ctx);
@@ -1084,7 +1236,7 @@
       }
     }
 
-    _renderPlayfieldFrame(ctx, lvl) {
+    _renderPlayfieldFrame(ctx, lvl, reducedParticles = false) {
       const P = LS.CONFIG.PALETTE;
       const isCrystal = lvl && lvl.theme === 'crystal';
       const isTangled = lvl && lvl.theme === 'tangled';
@@ -1178,6 +1330,20 @@
         ctx.fillStyle = g;
         ctx.fillRect(wallX, 94, 8, 536);
       }
+
+      // Ambient drifting chamber stardust motes
+      const mLimit = reducedParticles ? 10 : this._chamberMotes.length;
+      const accentHex = isCrystal ? '#72e6ff' : isTangled ? '#ff85a1' : P.antiqueGoldLight;
+      for (let i = 0; i < mLimit; i += 1) {
+        const m = this._chamberMotes[i];
+        const flicker = 0.5 + 0.5 * Math.sin(this.time * 2.1 + m.phase);
+        ctx.globalAlpha = m.alpha * flicker;
+        ctx.fillStyle = m.isGold ? P.antiqueGoldLight : accentHex;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
 
@@ -1402,14 +1568,29 @@
         if (!lock.unlocked) continue;
         const band = lock.band;
         const sx = lock.x;
-        const wave = Math.sin(this.time * 2.5 + lock.bandIndex) * 4;
+        const sx = lock.x;
+        const sy = lock.medallionY + 26;
+        const ey = this.shuttle.y;
+        const wave = Math.sin(this.time * 2.5 + lock.bandIndex) * 5;
+        const cxCtrl = sx + wave;
+        const cyCtrl = (sy + ey) * 0.5;
 
-        ctx.strokeStyle = band.glow.replace('0.45', '0.32');
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = band.glow.replace('0.45', '0.36');
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(sx, lock.medallionY + 26);
-        ctx.quadraticCurveTo(sx + wave, 265, sx, this.shuttle.y);
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cxCtrl, cyCtrl, sx, ey);
         ctx.stroke();
+
+        // Harmonic energy bead gliding along unlocked weave filament
+        const prog = (this.time * 0.65 + lock.bandIndex * 0.27) % 1;
+        const inv = 1 - prog;
+        const bx = inv * inv * sx + 2 * inv * prog * cxCtrl + prog * prog * sx;
+        const by = inv * inv * ey + 2 * inv * prog * cyCtrl + prog * prog * sy;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.4, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -1627,42 +1808,55 @@
 
       for (const b of this.bands) {
         const band = LS.CONFIG.SPECTRAL_BANDS[b.bandIndex];
-        if (b.trail.length > 1) {
+        const len = b.trail.length;
+        if (len > 1) {
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
+          const mid = Math.floor(len * 0.45);
 
-          // 1. Wide outer bloom glow trail
+          // 1a. Soft tapering tail half
+          if (mid >= 1) {
+            ctx.strokeStyle = band.color;
+            ctx.globalAlpha = b.bumperBounces > 0 ? 0.14 : 0.08;
+            ctx.lineWidth = b.bumperBounces > 0 ? 8 : 6;
+            ctx.beginPath();
+            ctx.moveTo(b.trail[0].x, b.trail[0].y);
+            for (let i = 1; i <= mid; i += 1) {
+              ctx.lineTo(b.trail[i].x, b.trail[i].y);
+            }
+            ctx.stroke();
+          }
+
+          // 1b. Luminous front bloom + crisp ribbon + white-hot core
           ctx.strokeStyle = band.color;
-          ctx.globalAlpha = b.bumperBounces > 0 ? 0.28 : 0.16;
-          ctx.lineWidth = b.bumperBounces > 0 ? 12 : 9;
+          ctx.globalAlpha = b.bumperBounces > 0 ? 0.34 : 0.2;
+          ctx.lineWidth = b.bumperBounces > 0 ? 14 : 10;
           ctx.beginPath();
-          ctx.moveTo(b.trail[0].x, b.trail[0].y);
-          for (let i = 1; i < b.trail.length; i += 1) {
+          ctx.moveTo(b.trail[mid].x, b.trail[mid].y);
+          for (let i = mid + 1; i < len; i += 1) {
             ctx.lineTo(b.trail[i].x, b.trail[i].y);
           }
           ctx.stroke();
 
-          // 2. Crisp spectral ribbon
-          ctx.globalAlpha = 0.88;
-          ctx.lineWidth = b.refracted || b.bumperBounces > 0 ? 4.4 : 3.2;
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = b.refracted || b.bumperBounces > 0 ? 4.6 : 3.4;
           ctx.stroke();
 
-          // 3. White-hot filament core
           ctx.strokeStyle = '#ffffff';
-          ctx.globalAlpha = 0.78;
-          ctx.lineWidth = 1.5;
+          ctx.globalAlpha = 0.85;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
         }
 
         if (b.alive) {
           ctx.globalAlpha = 1;
-          const glow = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 18);
+          const glow = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 21);
           glow.addColorStop(0, '#ffffff');
-          glow.addColorStop(0.4, band.color);
+          glow.addColorStop(0.38, band.color);
           glow.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = glow;
           ctx.beginPath();
-          ctx.arc(b.x, b.y, 18, 0, Math.PI * 2);
+          ctx.arc(b.x, b.y, 21, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -2519,6 +2713,25 @@
           : `TOTAL SCORE: ${game.session.score}   ·   BEST: ${bestStars}★   ·   ALL CHAPTERS MASTERED!`;
       ctx.fillText(nextText, cx, py + 372);
       ctx.restore();
+
+      // Celebratory orbiting starlight sparkles around the Victory Card
+      if (!game.session.reducedParticles) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (const sp of this._victorySparkles) {
+          const a = sp.angle + this.time * 0.28;
+          const sx = cx + Math.cos(a) * sp.radiusX;
+          const sy = cy + Math.sin(a) * sp.radiusY;
+          const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.time * 3.4 + sp.phase));
+          const band = LS.CONFIG.SPECTRAL_BANDS[sp.bandIndex];
+          ctx.globalAlpha = ease * pulse * 0.82;
+          ctx.fillStyle = band.color;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sp.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
 
       // Action Buttons
       this._drawDockButton(ctx, this.victoryReplayBtn, P.antiqueGold, false);

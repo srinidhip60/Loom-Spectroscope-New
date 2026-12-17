@@ -10,6 +10,9 @@
       this.states = new Map();
       this.current = null;
       this.currentName = null;
+      this.transitionT = 0;
+      this.transitionDuration = 0.42;
+      this.transitionAccent = '#f6df9d';
     }
 
     register(name, stateInstance) {
@@ -21,6 +24,7 @@
       if (!next) {
         throw new Error(`Unknown game state: "${name}"`);
       }
+      const prevName = this.currentName;
       if (this.current && typeof this.current.exit === 'function') {
         this.current.exit(this.game, name);
       }
@@ -29,9 +33,21 @@
       if (typeof this.current.enter === 'function') {
         this.current.enter(this.game, params);
       }
+
+      // Trigger smooth cinematic transition between screens/levels
+      if (prevName && prevName !== name) {
+        const isPauseHop = name === 'pause' || prevName === 'pause';
+        this.transitionDuration = isPauseHop ? 0.18 : name === 'ending' || name === 'spectroscope' ? 0.48 : 0.36;
+        this.transitionT = 1.0;
+        const activeBand = LS.CONFIG.SPECTRAL_BANDS[this.game.session.activeBandIndex || 0];
+        this.transitionAccent = activeBand ? activeBand.color : '#f6df9d';
+      }
     }
 
     update(dt) {
+      if (this.transitionT > 0) {
+        this.transitionT = Math.max(0, this.transitionT - dt / Math.max(0.1, this.transitionDuration));
+      }
       if (this.current && typeof this.current.update === 'function') {
         this.current.update(this.game, dt);
       }
@@ -40,6 +56,30 @@
     render(ctx) {
       if (this.current && typeof this.current.render === 'function') {
         this.current.render(this.game, ctx);
+      }
+
+      // Lightweight velvet & antique-gold reveal veil during screen/level transitions
+      if (this.transitionT > 0.005) {
+        const ease = this.transitionT * this.transitionT;
+        const W = LS.CONFIG.VIRTUAL_WIDTH;
+        const H = LS.CONFIG.VIRTUAL_HEIGHT;
+        ctx.save();
+        ctx.fillStyle = `rgba(5, 8, 20, ${(ease * 0.88).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+
+        if (this.transitionDuration >= 0.3) {
+          const lineY = H * 0.5;
+          const halfSpan = (1 - this.transitionT) * (W * 0.5);
+          ctx.globalCompositeOperation = 'screen';
+          ctx.globalAlpha = ease * 0.65;
+          ctx.strokeStyle = this.transitionAccent;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(W * 0.5 - halfSpan, lineY);
+          ctx.lineTo(W * 0.5 + halfSpan, lineY);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     }
   }

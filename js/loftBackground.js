@@ -830,31 +830,34 @@
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
 
-      const shimmer = 0.085 + 0.02 * Math.sin(this.time * 0.9);
-      const beam1 = ctx.createLinearGradient(560, 140, 290, 620);
+      const shimmer = 0.085 + 0.025 * Math.sin(this.time * 0.9);
+      const drift1 = Math.sin(this.time * 0.36) * 20;
+      const drift2 = Math.cos(this.time * 0.28) * 16;
+
+      const beam1 = ctx.createLinearGradient(560 + drift1 * 0.4, 140, 290 + drift1, 620);
       beam1.addColorStop(0, `rgba(145, 210, 255, ${(shimmer * 1.4).toFixed(3)})`);
-      beam1.addColorStop(0.55, activeBand.glow.replace('0.45', (shimmer * 0.85).toFixed(3)));
+      beam1.addColorStop(0.55, activeBand.glow.replace('0.45', (shimmer * 0.9).toFixed(3)));
       beam1.addColorStop(1, 'rgba(120, 180, 255, 0)');
 
       ctx.fillStyle = beam1;
       ctx.beginPath();
-      ctx.moveTo(525, 160);
-      ctx.lineTo(635, 160);
-      ctx.lineTo(470, 670);
-      ctx.lineTo(185, 640);
+      ctx.moveTo(525 + drift1 * 0.3, 160);
+      ctx.lineTo(635 + drift1 * 0.3, 160);
+      ctx.lineTo(470 + drift1, 670);
+      ctx.lineTo(185 + drift1, 640);
       ctx.closePath();
       ctx.fill();
 
-      const beam2 = ctx.createLinearGradient(670, 160, 860, 580);
+      const beam2 = ctx.createLinearGradient(670 + drift2 * 0.4, 160, 860 + drift2, 580);
       beam2.addColorStop(0, `rgba(255, 224, 165, ${(shimmer * 1.15).toFixed(3)})`);
       beam2.addColorStop(1, 'rgba(255, 210, 150, 0)');
 
       ctx.fillStyle = beam2;
       ctx.beginPath();
-      ctx.moveTo(645, 165);
-      ctx.lineTo(755, 165);
-      ctx.lineTo(955, 595);
-      ctx.lineTo(720, 600);
+      ctx.moveTo(645 + drift2 * 0.3, 165);
+      ctx.lineTo(755 + drift2 * 0.3, 165);
+      ctx.lineTo(955 + drift2, 595);
+      ctx.lineTo(720 + drift2, 600);
       ctx.closePath();
       ctx.fill();
 
@@ -893,13 +896,25 @@
         const isHighlighted = i % 4 === 2;
 
         ctx.strokeStyle = isHighlighted ? activeBand.color : 'rgba(236, 224, 255, 0.45)';
-        ctx.lineWidth = isHighlighted ? (hovered ? 2.4 : 1.7) : 1.05;
-        ctx.globalAlpha = isHighlighted ? 0.9 : 0.62;
-
+        ctx.globalAlpha = isHighlighted ? 0.86 : 0.46;
+        ctx.lineWidth = isHighlighted ? 1.8 : 1.05;
         ctx.beginPath();
         ctx.moveTo(x, topY);
         ctx.quadraticCurveTo(x + wave, (topY + botY) * 0.5, x, botY);
         ctx.stroke();
+
+        // Delicate traveling light bead gliding along active warp strands
+        if (isHighlighted) {
+          const prog = (this.time * 0.55 + i * 0.19) % 1;
+          const inv = 1 - prog;
+          const bx = inv * inv * x + 2 * inv * prog * (x + wave) + prog * prog * x;
+          const by = topY + (botY - topY) * prog;
+          ctx.fillStyle = '#ffffff';
+          ctx.globalAlpha = 0.8;
+          ctx.beginPath();
+          ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       // Gliding spectral shuttle

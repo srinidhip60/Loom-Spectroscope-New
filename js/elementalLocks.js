@@ -524,10 +524,22 @@
         ctx.restore();
       }
 
-      // Medallion Glow Halo
+      // Medallion Glow Halo & Breathing Orbital Rune Ring
+      const breathe = 0.5 + 0.5 * Math.sin(time * 2.8 + lock.bandIndex * 1.4);
       if (lock.unlocked || lock.matchFlash > 0.05 || lock.rejectFlash > 0.05) {
         ctx.shadowColor = lock.rejectFlash > 0.1 ? '#ff4d6d' : band.color;
-        ctx.shadowBlur = lock.unlocked ? 18 : 16 * Math.max(lock.matchFlash, lock.rejectFlash);
+        ctx.shadowBlur = lock.unlocked ? 16 + breathe * 6 : 16 * Math.max(lock.matchFlash, lock.rejectFlash);
+      } else {
+        ctx.save();
+        ctx.rotate(time * 0.32 + lock.bandIndex);
+        ctx.strokeStyle = band.glow.replace('0.45', (0.14 + breathe * 0.16).toFixed(2));
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([4, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 4.5 + breathe * 1.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
       // Dark Navy Seal Body
@@ -625,13 +637,15 @@
 
     _drawElementalSymbol(ctx, symbol, color, unlocked, time) {
       ctx.save();
+      const pulse = 1 + Math.sin(time * 3.4) * (unlocked ? 0.07 : 0.035);
       ctx.strokeStyle = unlocked ? '#ffffff' : color;
-      ctx.fillStyle = unlocked ? color : 'rgba(255, 255, 255, 0.14)';
+      ctx.fillStyle = unlocked ? color : 'rgba(255, 255, 255, 0.16)';
       ctx.lineWidth = 1.6;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
 
       if (symbol === 'flame') {
+        ctx.scale(pulse, 1 + Math.cos(time * 5.2) * 0.06);
         ctx.beginPath();
         ctx.moveTo(0, -10);
         ctx.bezierCurveTo(7, -4, 8, 5, 0, 10);
@@ -639,18 +653,20 @@
         ctx.fill();
         ctx.stroke();
       } else if (symbol === 'sun') {
+        ctx.scale(pulse, pulse);
         ctx.beginPath();
         ctx.arc(0, 0, 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         for (let i = 0; i < 8; i += 1) {
-          const a = (i / 8) * Math.PI * 2 + (unlocked ? time * 0.6 : 0);
+          const a = (i / 8) * Math.PI * 2 + time * (unlocked ? 0.75 : 0.25);
           ctx.beginPath();
           ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7);
           ctx.lineTo(Math.cos(a) * 10.5, Math.sin(a) * 10.5);
           ctx.stroke();
         }
       } else if (symbol === 'leaf') {
+        ctx.rotate(Math.sin(time * 2.1) * (unlocked ? 0.12 : 0.06));
         ctx.beginPath();
         ctx.moveTo(0, -10);
         ctx.quadraticCurveTo(9, -3, 0, 10);
@@ -662,13 +678,16 @@
         ctx.lineTo(0, 10);
         ctx.stroke();
       } else if (symbol === 'wave') {
+        const phase = Math.sin(time * 3.8) * 1.4;
         for (const dy of [-3, 3.5]) {
           ctx.beginPath();
           ctx.moveTo(-9, dy);
-          ctx.bezierCurveTo(-4, dy - 4.5, 0, dy + 4.5, 9, dy);
+          ctx.bezierCurveTo(-4, dy - 4.5 + phase, 0, dy + 4.5 - phase, 9, dy);
           ctx.stroke();
         }
       } else if (symbol === 'star') {
+        ctx.rotate(unlocked ? time * 0.45 : Math.sin(time * 1.4) * 0.08);
+        ctx.scale(pulse, pulse);
         ctx.beginPath();
         for (let i = 0; i < 8; i += 1) {
           const rad = i % 2 === 0 ? 10 : 3.8;
