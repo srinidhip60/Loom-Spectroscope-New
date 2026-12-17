@@ -98,6 +98,7 @@
         difficultyLevel: 1,
         icon: 'prism',
         targetBandIndex: 3, // Skyline Strand (480 nm)
+        requiredBands: [3],
         description: 'Part the dusk beams through the attic prism to awaken the first warp thread.'
       },
       {
@@ -108,6 +109,7 @@
         difficultyLevel: 2,
         icon: 'crystal',
         targetBandIndex: 1, // Saffron Weft (590 nm)
+        requiredBands: [1, 3],
         description: 'Reflect refracted amber rays across twin quartz mirrors to bridge the frame.'
       },
       {
@@ -118,6 +120,7 @@
         difficultyLevel: 3,
         icon: 'warp',
         targetBandIndex: 2, // Moss Filament (530 nm)
+        requiredBands: [2, 4],
         description: 'Unlace crossed viridian filaments without snapping the ancient tension cords.'
       },
       {
@@ -128,6 +131,7 @@
         difficultyLevel: 4,
         icon: 'elements',
         targetBandIndex: 0, // Ember Warp (650 nm)
+        requiredBands: [0, 1, 2],
         description: 'Harmonize ember, tide, and gale wavelengths into a single living chord.'
       },
       {
@@ -138,6 +142,7 @@
         difficultyLevel: 5,
         icon: 'spectroscope',
         targetBandIndex: 4, // Astral Silk (415 nm)
+        requiredBands: [0, 2, 3, 4],
         description: 'Align the astral astrolabe to weave the final celestial tapestry.'
       }
     ])

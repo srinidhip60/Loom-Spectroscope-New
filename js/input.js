@@ -21,11 +21,15 @@
         down: false,
         justPressed: false,
         justReleased: false,
+        moved: false,
         inside: false
       };
 
+      this.wheelDelta = 0;
       this._pendingDown = false;
       this._pendingUp = false;
+      this._pendingMove = false;
+      this._pendingWheel = 0;
       this._keysDown = new Set();
       this._keysJustPressed = new Set();
       this._boundHandlers = {};
@@ -51,6 +55,9 @@
     _attach() {
       this._boundHandlers.pointerMove = (e) => {
         const pos = this._toVirtualCoords(e.clientX, e.clientY);
+        if (Math.abs(pos.x - this.pointer.x) > 0.25 || Math.abs(pos.y - this.pointer.y) > 0.25) {
+          this._pendingMove = true;
+        }
         this.pointer.x = pos.x;
         this.pointer.y = pos.y;
         this.pointer.inside = true;
@@ -98,10 +105,15 @@
         this.pointer.down = false;
       };
 
+      this._boundHandlers.wheel = (e) => {
+        this._pendingWheel += e.deltaY;
+      };
+
       this.canvas.addEventListener('pointermove', this._boundHandlers.pointerMove);
       this.canvas.addEventListener('pointerdown', this._boundHandlers.pointerDown);
       window.addEventListener('pointerup', this._boundHandlers.pointerUp);
       this.canvas.addEventListener('pointerleave', this._boundHandlers.pointerLeave);
+      this.canvas.addEventListener('wheel', this._boundHandlers.wheel, { passive: true });
       window.addEventListener('keydown', this._boundHandlers.keyDown);
       window.addEventListener('keyup', this._boundHandlers.keyUp);
       window.addEventListener('blur', this._boundHandlers.blur);
@@ -113,8 +125,12 @@
     beginFrame() {
       this.pointer.justPressed = this._pendingDown;
       this.pointer.justReleased = this._pendingUp;
+      this.pointer.moved = this._pendingMove;
+      this.wheelDelta = this._pendingWheel;
       this._pendingDown = false;
       this._pendingUp = false;
+      this._pendingMove = false;
+      this._pendingWheel = 0;
     }
 
     /**
@@ -123,6 +139,8 @@
     endFrame() {
       this.pointer.justPressed = false;
       this.pointer.justReleased = false;
+      this.pointer.moved = false;
+      this.wheelDelta = 0;
       this._keysJustPressed.clear();
     }
 
@@ -160,6 +178,7 @@
       this.canvas.removeEventListener('pointerdown', this._boundHandlers.pointerDown);
       window.removeEventListener('pointerup', this._boundHandlers.pointerUp);
       this.canvas.removeEventListener('pointerleave', this._boundHandlers.pointerLeave);
+      this.canvas.removeEventListener('wheel', this._boundHandlers.wheel);
       window.removeEventListener('keydown', this._boundHandlers.keyDown);
       window.removeEventListener('keyup', this._boundHandlers.keyUp);
       window.removeEventListener('blur', this._boundHandlers.blur);

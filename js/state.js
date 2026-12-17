@@ -213,8 +213,8 @@
       const lvl = game.getCurrentLevel();
       const targetBand = LS.CONFIG.SPECTRAL_BANDS[lvl.targetBandIndex];
       this.toastText = game.isLevelCompleted(lvl.number)
-        ? `Level ${lvl.number}: ${lvl.title} woven — explore freely or select another chapter.`
-        : `Level ${lvl.number}: ${lvl.title} — attune the Brass Spectroscope to ${targetBand.name} (${targetBand.wavelengthNm} nm).`;
+        ? `Level ${lvl.number}: ${lvl.title} woven — press [S / Space] or click Brass Spectroscope.`
+        : `Level ${lvl.number}: ${lvl.title} — click Brass Spectroscope or press [S / Space] to weave.`;
       this.toastTimer = 6.5;
     }
 
@@ -231,7 +231,7 @@
         game.states.change('pause', { returnTo: 'loft' });
         return;
       }
-      if (input.wasKeyPressed('KeyS')) {
+      if (input.wasKeyPressed('KeyS') || input.wasKeyPressed('Space')) {
         game.audio.playSpectralChime(game.session.activeBandIndex);
         game.states.change('spectroscope');
         return;
@@ -363,268 +363,20 @@
   }
 
   /* ------------------------------------------------------------------------
-     State 4: Brass Spectroscope Calibration View (Puzzle Mechanics Foundation)
+     State 4: Interactive Shuttle-Weft Spectroscope Gameplay
      ------------------------------------------------------------------------ */
   class SpectroscopeState {
     enter(game) {
-      this.time = 0;
-      this.dialAngle = (game.session.activeBandIndex / LS.CONFIG.SPECTRAL_BANDS.length) * Math.PI * 2;
-      this.targetAngle = this.dialAngle;
-      this.backBtn = { x: 24, y: 82, w: 184, h: 40 };
-      this.weaveBtn = { x: 490, y: 592, w: 300, h: 44 };
-      this.hoveredBack = false;
-      this.hoveredWeave = false;
-      this.hoveredBandIdx = -1;
-      this.nodePositions = this._computeNodePositions();
-    }
-
-    _computeNodePositions() {
-      const cx = 640;
-      const cy = 378;
-      const radius = 212;
-      const count = LS.CONFIG.SPECTRAL_BANDS.length;
-      const list = [];
-      for (let i = 0; i < count; i += 1) {
-        const angle = -Math.PI * 0.5 + (i / count) * Math.PI * 2;
-        list.push({
-          index: i,
-          x: cx + Math.cos(angle) * radius,
-          y: cy + Math.sin(angle) * radius
-        });
-      }
-      return list;
+      game.spectroscopeSystem.enter(game);
     }
 
     update(game, dt) {
-      this.time += dt;
-      game.loft.update(dt * 0.6);
-
-      const input = game.input;
-      if (input.wasKeyPressed('Escape') || input.wasKeyPressed('Backspace')) {
-        game.audio.playShuttleClick();
-        game.states.change('loft');
-        return;
-      }
-      if (input.wasKeyPressed('KeyP')) {
-        game.audio.playShuttleClick();
-        game.states.change('pause', { returnTo: 'spectroscope' });
-        return;
-      }
-
-      const hudResult = game.hud.update(game, dt, { allowCycleBand: false });
-      if (hudResult.consumed) {
-        return;
-      }
-
-      const count = LS.CONFIG.SPECTRAL_BANDS.length;
-      if (input.wasKeyPressed('ArrowRight') || input.wasKeyPressed('KeyD')) {
-        this._setBand(game, (game.session.activeBandIndex + 1) % count);
-      } else if (input.wasKeyPressed('ArrowLeft') || input.wasKeyPressed('KeyA')) {
-        this._setBand(game, (game.session.activeBandIndex - 1 + count) % count);
-      }
-
-      for (let i = 0; i < count; i += 1) {
-        if (input.wasKeyPressed(`Digit${i + 1}`)) {
-          this._setBand(game, i);
-        }
-      }
-
-      this.hoveredBack = input.isPointerInRect(
-        this.backBtn.x,
-        this.backBtn.y,
-        this.backBtn.w,
-        this.backBtn.h
-      );
-
-      const currentLvl = game.getCurrentLevel();
-      const isAligned = game.session.activeBandIndex === currentLvl.targetBandIndex;
-      const alreadyWoven = game.isLevelCompleted(currentLvl.number);
-      this.hoveredWeave =
-        isAligned &&
-        input.isPointerInRect(this.weaveBtn.x, this.weaveBtn.y, this.weaveBtn.w, this.weaveBtn.h);
-
-      this.hoveredBandIdx = -1;
-      for (const node of this.nodePositions) {
-        if (input.isPointerInCircle(node.x, node.y, 32)) {
-          this.hoveredBandIdx = node.index;
-          break;
-        }
-      }
-
-      game.setCursor(
-        hudResult.hovered || this.hoveredBack || this.hoveredWeave || this.hoveredBandIdx !== -1
-          ? 'pointer'
-          : 'default'
-      );
-
-      if (input.pointer.justPressed) {
-        if (this.hoveredBack) {
-          game.audio.playShuttleClick();
-          game.states.change('loft');
-          return;
-        }
-        if (this.hoveredWeave) {
-          if (!alreadyWoven) {
-            game.completeLevel(currentLvl.number);
-          }
-          game.audio.playSpectralChime(currentLvl.targetBandIndex, 0.14);
-          game.states.change('levelSelect');
-          return;
-        }
-        if (this.hoveredBandIdx !== -1) {
-          this._setBand(game, this.hoveredBandIdx);
-        }
-      }
-
-      // Smooth angular interpolation toward target prism angle
-      this.dialAngle += (this.targetAngle - this.dialAngle) * Math.min(1, dt * 8);
-    }
-
-    _setBand(game, index) {
-      if (game.session.activeBandIndex !== index) {
-        game.recordAttempt();
-      }
-      game.session.activeBandIndex = index;
-      this.targetAngle = (index / LS.CONFIG.SPECTRAL_BANDS.length) * Math.PI * 2;
-      game.audio.playSpectralChime(index);
+      game.loft.update(dt * 0.45);
+      game.spectroscopeSystem.update(game, dt);
     }
 
     render(game, ctx) {
-      const bands = LS.CONFIG.SPECTRAL_BANDS;
-      const activeBand = bands[game.session.activeBandIndex];
-
-      // Dimmed loft beneath lens
-      game.loft.render(ctx, game.session.activeBandIndex, null);
-      ctx.fillStyle = 'rgba(8, 6, 18, 0.78)';
-      ctx.fillRect(0, 0, LS.CONFIG.VIRTUAL_WIDTH, LS.CONFIG.VIRTUAL_HEIGHT);
-
-      const cx = 640;
-      const cy = 378;
-
-      // Central Lens Aperture
-      ctx.save();
-      const lensGlow = ctx.createRadialGradient(cx, cy, 20, cx, cy, 195);
-      lensGlow.addColorStop(0, activeBand.glow);
-      lensGlow.addColorStop(0.65, 'rgba(20, 16, 44, 0.85)');
-      lensGlow.addColorStop(1, 'rgba(10, 8, 22, 0.96)');
-      ctx.fillStyle = lensGlow;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 172, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Brass Outer Bezel
-      ctx.strokeStyle = LS.CONFIG.PALETTE.brassMid;
-      ctx.lineWidth = 10;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 176, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.strokeStyle = LS.CONFIG.PALETTE.brassBright;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 8]);
-      ctx.beginPath();
-      ctx.arc(cx, cy, 162, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Rotating Crystal Triangle & Revealed Spectral Constellation inside lens
-      ctx.translate(cx, cy);
-      ctx.rotate(this.dialAngle + Math.sin(this.time * 1.4) * 0.04);
-
-      ctx.strokeStyle = activeBand.color;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      const sides = 3 + game.session.activeBandIndex;
-      for (let i = 0; i <= sides; i += 1) {
-        const a = (i / sides) * Math.PI * 2 - Math.PI * 0.5;
-        const r = 84;
-        const px = Math.cos(a) * r;
-        const py = Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-
-      // Inner Prism Core
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.beginPath();
-      ctx.moveTo(0, -44);
-      ctx.lineTo(38, 28);
-      ctx.lineTo(-38, 28);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.restore();
-
-      // 5 Clickable Wavelength Nodes around the Spectroscope Ring
-      for (const node of this.nodePositions) {
-        const b = bands[node.index];
-        const isSelected = node.index === game.session.activeBandIndex;
-        const isHovered = node.index === this.hoveredBandIdx;
-
-        ctx.save();
-        ctx.fillStyle = isSelected ? b.color : 'rgba(24, 18, 46, 0.92)';
-        ctx.strokeStyle = isSelected || isHovered ? '#ffffff' : b.color;
-        ctx.lineWidth = isSelected ? 3 : 2;
-        ctx.beginPath();
-        ctx.arc(node.x, node.y, isSelected ? 26 : 22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.font = `600 12px ${LS.CONFIG.FONTS.mono}`;
-        ctx.fillStyle = isSelected ? '#120d22' : LS.CONFIG.PALETTE.ivory;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`${b.wavelengthNm}`, node.x, node.y);
-        ctx.restore();
-      }
-
-      // Reusable HUD + Spectroscope Header & Active Rune Readout
-      game.hud.render(game, ctx);
-
-      const currentLvl = game.getCurrentLevel();
-      const targetBand = bands[currentLvl.targetBandIndex];
-      const isAligned = game.session.activeBandIndex === currentLvl.targetBandIndex;
-      const alreadyWoven = game.isLevelCompleted(currentLvl.number);
-
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
-      ctx.font = `700 22px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText(`BRASS SPECTROSCOPE · LEVEL 0${currentLvl.number}`, 640, 98);
-
-      ctx.fillStyle = isAligned ? LS.CONFIG.PALETTE.antiqueGoldLight : LS.CONFIG.PALETTE.mutedText;
-      ctx.font = `400 13.5px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText(
-        isAligned
-          ? `Resonance Aligned: ${targetBand.name} (${targetBand.wavelengthNm} nm)`
-          : `Chapter Goal: Attune Prism to ${targetBand.name} (${targetBand.wavelengthNm} nm)`,
-        640,
-        122
-      );
-
-      ctx.fillStyle = activeBand.color;
-      ctx.font = `600 18px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText(`${activeBand.name} (${activeBand.wavelengthNm} nm) — ${activeBand.rune}`, 640, 660);
-
-      ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
-      ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Click any wavelength node or use Arrow Keys / 1–5 to attune the prism', 640, 686);
-      ctx.restore();
-
-      if (isAligned) {
-        drawButton(
-          ctx,
-          this.weaveBtn,
-          alreadyWoven ? 'Return to Chapters ✓' : `Weave Level 0${currentLvl.number} Seal`,
-          this.hoveredWeave,
-          LS.CONFIG.PALETTE.antiqueGoldLight
-        );
-      }
-
-      drawButton(ctx, this.backBtn, '← Return to Loft', this.hoveredBack, activeBand.color);
+      game.spectroscopeSystem.render(game, ctx);
     }
   }
 

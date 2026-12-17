@@ -48,6 +48,7 @@
       this.howToPlay = new LS.HowToPlayView(this.virtualWidth, this.virtualHeight);
       this.settingsPanel = new LS.SettingsPanel(this.virtualWidth, this.virtualHeight);
       this.hud = new LS.GameHUD(this.virtualWidth);
+      this.spectroscopeSystem = new LS.SpectroscopeSystem(this.virtualWidth, this.virtualHeight);
       this.loft = new LS.LoftBackground(this.virtualWidth, this.virtualHeight);
 
       this.showTelemetry = false;
@@ -296,10 +297,12 @@
     getLevelProgressRatio() {
       const lvl = this.getCurrentLevel();
       if (this.isLevelCompleted(lvl.number)) return 1.0;
-      if (this.session.activeBandIndex === lvl.targetBandIndex) return 0.82;
-      if (this.states.currentName === 'spectroscope') return 0.45;
+      if (this.spectroscopeSystem && this.states.currentName === 'spectroscope') {
+        return this.spectroscopeSystem.getProgressRatio(this);
+      }
+      if (this.session.activeBandIndex === lvl.targetBandIndex) return 0.5;
       if (this.session.levelAttempts > 0) return 0.25;
-      return 0.1;
+      return 0.05;
     }
 
     startLevel(levelNumber) {
@@ -314,7 +317,7 @@
         this.session.activeBandIndex = lvl.targetBandIndex;
       }
       this.audio.playSpectralChime(this.session.activeBandIndex, 0.12);
-      this.states.change('loft');
+      this.states.change('spectroscope');
     }
 
     completeLevel(levelNumber) {
