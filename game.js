@@ -26,8 +26,13 @@
 
       this.session = {
         activeBandIndex: 3, // Start attuned to Skyline Strand (480 nm)
-        reducedParticles: false
+        reducedParticles: false,
+        currentLevelNumber: 1,
+        unlockedLevelMax: 1,
+        completedLevels: new Set()
       };
+      this._storageKey = 'loom_spectroscope_progress_v1';
+      this._loadProgress();
 
       this.assets = new LS.AssetManager();
       this.assets.registerImage('crest', 'assets/images/spectroscope-crest.svg');
@@ -36,11 +41,13 @@
       this.audio = new LS.AudioEngine();
       this.input = new LS.InputManager(this.canvas, this.virtualWidth, this.virtualHeight);
       this.mainMenu = new LS.MainMenuView(this.virtualWidth, this.virtualHeight);
+      this.levelSelect = new LS.LevelSelectView(this.virtualWidth, this.virtualHeight);
       this.loft = new LS.LoftBackground(this.virtualWidth, this.virtualHeight);
 
       this.states = new LS.StateManager(this);
       this.states.register('boot', new LS.STATES.BootState());
       this.states.register('title', new LS.STATES.TitleState());
+      this.states.register('levelSelect', new LS.STATES.LevelSelectState());
       this.states.register('loft', new LS.STATES.LoftState());
       this.states.register('spectroscope', new LS.STATES.SpectroscopeState());
       this.states.register('pause', new LS.STATES.PauseState());
@@ -134,6 +141,86 @@
       if (debugBtn) {
         debugBtn.setAttribute('aria-pressed', String(this.showTelemetry));
       }
+    }
+
+    _loadProgress() {
+      try {
+        const raw = window.localStorage.getItem(this._storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.unlockedLevelMax === 'number') {
+          this.session.unlockedLevelMax = Math.max(
+            1,
+            Math.min(LS.CONFIG.LEVELS.length, parsed.unlockedLevelMax)
+          );
+        }
+        if (Array.isArray(parsed.completedLevels)) {
+          this.session.completedLevels = new Set(
+            parsed.completedLevels.filter(
+              (n) => typeof n === 'number' && n >= 1 && n <= LS.CONFIG.LEVELS.length
+            )
+          );
+        }
+      } catch (_err) {
+        // Ignore storage errors in restricted contexts
+      }
+    }
+
+    _saveProgress() {
+      try {
+        const payload = {
+          unlockedLevelMax: this.session.unlockedLevelMax,
+          completedLevels: Array.from(this.session.completedLevels)
+        };
+        window.localStorage.setItem(this._storageKey, JSON.stringify(payload));
+      } catch (_err) {
+        // Ignore storage errors in restricted contexts
+      }
+    }
+
+    getCurrentLevel() {
+      const idx = Math.max(
+        0,
+        Math.min(LS.CONFIG.LEVELS.length - 1, (this.session.currentLevelNumber || 1) - 1)
+      );
+      return LS.CONFIG.LEVELS[idx];
+    }
+
+    isLevelUnlocked(levelNumber) {
+      return levelNumber >= 1 && levelNumber <= this.session.unlockedLevelMax;
+    }
+
+    isLevelCompleted(levelNumber) {
+      return this.session.completedLevels.has(levelNumber);
+    }
+
+    startLevel(levelNumber) {
+      if (!this.isLevelUnlocked(levelNumber)) return;
+      this.session.currentLevelNumber = levelNumber;
+      const lvl = this.getCurrentLevel();
+      const bandCount = LS.CONFIG.SPECTRAL_BANDS.length;
+      if (!this.isLevelCompleted(levelNumber)) {
+        this.session.activeBandIndex = (lvl.targetBandIndex + 2) % bandCount;
+      } else {
+        this.session.activeBandIndex = lvl.targetBandIndex;
+      }
+      this.audio.playSpectralChime(this.session.activeBandIndex, 0.12);
+      this.states.change('loft');
+    }
+
+    completeLevel(levelNumber) {
+      this.session.completedLevels.add(levelNumber);
+      if (levelNumber >= this.session.unlockedLevelMax) {
+        this.session.unlockedLevelMax = Math.min(LS.CONFIG.LEVELS.length, levelNumber + 1);
+      }
+      this._saveProgress();
+    }
+
+    resetProgress() {
+      this.session.currentLevelNumber = 1;
+      this.session.unlockedLevelMax = 1;
+      this.session.completedLevels.clear();
+      this._saveProgress();
     }
 
     toggleFullscreen() {

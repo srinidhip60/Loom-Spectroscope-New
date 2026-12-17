@@ -87,6 +87,59 @@
       display: '"Palatino Linotype", "Book Antiqua", Georgia, serif',
       ui: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
       mono: 'ui-monospace, "Cascadia Code", Consolas, monospace'
-    })
+    }),
+
+    LEVELS: Object.freeze([
+      {
+        number: 1,
+        id: 'first-spectrum',
+        title: 'The First Spectrum',
+        difficulty: 'Initiate',
+        difficultyLevel: 1,
+        icon: 'prism',
+        targetBandIndex: 3, // Skyline Strand (480 nm)
+        description: 'Part the dusk beams through the attic prism to awaken the first warp thread.'
+      },
+      {
+        number: 2,
+        id: 'crystal-rebounds',
+        title: 'Crystal Rebounds',
+        difficulty: 'Apprentice',
+        difficultyLevel: 2,
+        icon: 'crystal',
+        targetBandIndex: 1, // Saffron Weft (590 nm)
+        description: 'Reflect refracted amber rays across twin quartz mirrors to bridge the frame.'
+      },
+      {
+        number: 3,
+        id: 'tangled-warp',
+        title: 'Tangled Warp',
+        difficulty: 'Weaver',
+        difficultyLevel: 3,
+        icon: 'warp',
+        targetBandIndex: 2, // Moss Filament (530 nm)
+        description: 'Unlace crossed viridian filaments without snapping the ancient tension cords.'
+      },
+      {
+        number: 4,
+        id: 'elemental-resonance',
+        title: 'Elemental Resonance',
+        difficulty: 'Adept',
+        difficultyLevel: 4,
+        icon: 'elements',
+        targetBandIndex: 0, // Ember Warp (650 nm)
+        description: 'Harmonize ember, tide, and gale wavelengths into a single living chord.'
+      },
+      {
+        number: 5,
+        id: 'grand-spectroscope',
+        title: 'The Grand Spectroscope',
+        difficulty: 'Master',
+        difficultyLevel: 5,
+        icon: 'spectroscope',
+        targetBandIndex: 4, // Astral Silk (415 nm)
+        description: 'Align the astral astrolabe to weave the final celestial tapestry.'
+      }
+    ])
   });
 })(window.LoomSpectroscope = window.LoomSpectroscope || {});

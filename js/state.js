@@ -168,17 +168,42 @@
   }
 
   /* ------------------------------------------------------------------------
+     State 2b: Level Selection Screen (5 Chapter Cards)
+     ------------------------------------------------------------------------ */
+  class LevelSelectState {
+    enter(game) {
+      game.levelSelect.enter(game);
+      game.setCursor('default');
+    }
+
+    update(game, dt) {
+      game.levelSelect.update(game, dt);
+    }
+
+    render(game, ctx) {
+      game.levelSelect.render(game, ctx);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
      State 3: Main Weaving Loft Exploration Hub
      ------------------------------------------------------------------------ */
   class LoftState {
     enter(game) {
       this.hoveredHotspot = null;
       this.hoveredBadge = false;
+      this.hoveredChapters = false;
       this.hoveredPause = false;
       this.badgeRect = { x: 24, y: 20, w: 286, h: 46 };
+      this.chaptersRect = { x: 1018, y: 20, w: 122, h: 42 };
       this.pauseRect = { x: 1152, y: 20, w: 104, h: 42 };
-      this.toastText = 'Explore the weaving loft — click the Loom or Brass Spectroscope.';
-      this.toastTimer = 6.0;
+
+      const lvl = game.getCurrentLevel();
+      const targetBand = LS.CONFIG.SPECTRAL_BANDS[lvl.targetBandIndex];
+      this.toastText = game.isLevelCompleted(lvl.number)
+        ? `Level ${lvl.number}: ${lvl.title} woven — explore freely or select another chapter.`
+        : `Level ${lvl.number}: ${lvl.title} — attune the Brass Spectroscope to ${targetBand.name} (${targetBand.wavelengthNm} nm).`;
+      this.toastTimer = 6.5;
     }
 
     update(game, dt) {
@@ -214,6 +239,12 @@
         this.badgeRect.w,
         this.badgeRect.h
       );
+      this.hoveredChapters = input.isPointerInRect(
+        this.chaptersRect.x,
+        this.chaptersRect.y,
+        this.chaptersRect.w,
+        this.chaptersRect.h
+      );
       this.hoveredPause = input.isPointerInRect(
         this.pauseRect.x,
         this.pauseRect.y,
@@ -223,7 +254,7 @@
 
       // Loft Hotspot Hit Testing
       this.hoveredHotspot = null;
-      if (!this.hoveredBadge && !this.hoveredPause) {
+      if (!this.hoveredBadge && !this.hoveredChapters && !this.hoveredPause) {
         const spots = game.loft.getHotspots();
         for (const spot of spots) {
           if (input.isPointerInRect(spot.x, spot.y, spot.w, spot.h)) {
@@ -233,10 +264,17 @@
         }
       }
 
-      const clickable = Boolean(this.hoveredBadge || this.hoveredPause || this.hoveredHotspot);
+      const clickable = Boolean(
+        this.hoveredBadge || this.hoveredChapters || this.hoveredPause || this.hoveredHotspot
+      );
       game.setCursor(clickable ? 'pointer' : 'default');
 
       if (input.pointer.justPressed) {
+        if (this.hoveredChapters) {
+          game.audio.playShuttleClick();
+          game.states.change('levelSelect');
+          return;
+        }
         if (this.hoveredPause) {
           game.audio.playShuttleClick();
           game.states.change('pause', { returnTo: 'loft' });
@@ -322,14 +360,16 @@
       ctx.restore();
 
       // Top-Center Chapter Ribbon
+      const lvl = game.getCurrentLevel();
       ctx.save();
       ctx.textAlign = 'center';
       ctx.font = `600 15px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillStyle = 'rgba(246, 216, 137, 0.88)';
-      ctx.fillText('CHAPTER I · THE STARLIT WEAVING LOFT', 640, 42);
+      ctx.fillStyle = 'rgba(246, 216, 137, 0.92)';
+      ctx.fillText(`LEVEL 0${lvl.number} · ${lvl.title.toUpperCase()}`, 640, 42);
       ctx.restore();
 
-      // Top-Right Pause Button
+      // Top-Right Chapters & Pause Buttons
+      drawButton(ctx, this.chaptersRect, 'Chapters', this.hoveredChapters, activeBand.color);
       drawButton(ctx, this.pauseRect, 'Pause', this.hoveredPause, activeBand.color);
 
       // Hovered Hotspot Floating Label
@@ -381,7 +421,9 @@
       this.dialAngle = (game.session.activeBandIndex / LS.CONFIG.SPECTRAL_BANDS.length) * Math.PI * 2;
       this.targetAngle = this.dialAngle;
       this.backBtn = { x: 40, y: 26, w: 186, h: 42 };
+      this.weaveBtn = { x: 490, y: 568, w: 300, h: 44 };
       this.hoveredBack = false;
+      this.hoveredWeave = false;
       this.hoveredBandIdx = -1;
       this.nodePositions = this._computeNodePositions();
     }
@@ -434,6 +476,13 @@
         this.backBtn.h
       );
 
+      const currentLvl = game.getCurrentLevel();
+      const isAligned = game.session.activeBandIndex === currentLvl.targetBandIndex;
+      const alreadyWoven = game.isLevelCompleted(currentLvl.number);
+      this.hoveredWeave =
+        isAligned &&
+        input.isPointerInRect(this.weaveBtn.x, this.weaveBtn.y, this.weaveBtn.w, this.weaveBtn.h);
+
       this.hoveredBandIdx = -1;
       for (const node of this.nodePositions) {
         if (input.isPointerInCircle(node.x, node.y, 32)) {
@@ -442,12 +491,22 @@
         }
       }
 
-      game.setCursor(this.hoveredBack || this.hoveredBandIdx !== -1 ? 'pointer' : 'default');
+      game.setCursor(
+        this.hoveredBack || this.hoveredWeave || this.hoveredBandIdx !== -1 ? 'pointer' : 'default'
+      );
 
       if (input.pointer.justPressed) {
         if (this.hoveredBack) {
           game.audio.playShuttleClick();
           game.states.change('loft');
+          return;
+        }
+        if (this.hoveredWeave) {
+          if (!alreadyWoven) {
+            game.completeLevel(currentLvl.number);
+          }
+          game.audio.playSpectralChime(currentLvl.targetBandIndex, 0.14);
+          game.states.change('levelSelect');
           return;
         }
         if (this.hoveredBandIdx !== -1) {
@@ -558,20 +617,45 @@
       }
 
       // Header & Active Rune Readout
+      const currentLvl = game.getCurrentLevel();
+      const targetBand = bands[currentLvl.targetBandIndex];
+      const isAligned = game.session.activeBandIndex === currentLvl.targetBandIndex;
+      const alreadyWoven = game.isLevelCompleted(currentLvl.number);
+
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
       ctx.font = `700 26px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('BRASS SPECTROSCOPE', 640, 52);
+      ctx.fillText(`BRASS SPECTROSCOPE · LEVEL 0${currentLvl.number}`, 640, 46);
+
+      ctx.fillStyle = isAligned ? LS.CONFIG.PALETTE.antiqueGoldLight : LS.CONFIG.PALETTE.mutedText;
+      ctx.font = `400 14px ${LS.CONFIG.FONTS.ui}`;
+      ctx.fillText(
+        isAligned
+          ? `Resonance Aligned: ${targetBand.name} (${targetBand.wavelengthNm} nm)`
+          : `Chapter Goal: Attune Prism to ${targetBand.name} (${targetBand.wavelengthNm} nm)`,
+        640,
+        74
+      );
 
       ctx.fillStyle = activeBand.color;
       ctx.font = `600 19px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText(`${activeBand.name} (${activeBand.wavelengthNm} nm) — ${activeBand.rune}`, 640, 636);
+      ctx.fillText(`${activeBand.name} (${activeBand.wavelengthNm} nm) — ${activeBand.rune}`, 640, 646);
 
       ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
       ctx.font = `400 14px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Click any wavelength node or use Arrow Keys / 1–5 to attune the prism', 640, 668);
+      ctx.fillText('Click any wavelength node or use Arrow Keys / 1–5 to attune the prism', 640, 678);
       ctx.restore();
+
+      if (isAligned) {
+        drawButton(
+          ctx,
+          this.weaveBtn,
+          alreadyWoven ? 'Return to Chapters ✓' : `Weave Level 0${currentLvl.number} Seal`,
+          this.hoveredWeave,
+          LS.CONFIG.PALETTE.antiqueGoldLight
+        );
+      }
 
       drawButton(ctx, this.backBtn, '← Return to Loft', this.hoveredBack, activeBand.color);
     }
@@ -583,9 +667,11 @@
   class PauseState {
     enter(game, params) {
       this.returnTo = params.returnTo || 'loft';
-      this.resumeBtn = { x: 495, y: 318, w: 290, h: 48 };
-      this.titleBtn = { x: 495, y: 382, w: 290, h: 48 };
+      this.resumeBtn = { x: 495, y: 292, w: 290, h: 46 };
+      this.chaptersBtn = { x: 495, y: 350, w: 290, h: 46 };
+      this.titleBtn = { x: 495, y: 408, w: 290, h: 46 };
       this.hoveredResume = false;
+      this.hoveredChapters = false;
       this.hoveredTitle = false;
     }
 
@@ -605,18 +691,29 @@
         this.resumeBtn.w,
         this.resumeBtn.h
       );
+      this.hoveredChapters = input.isPointerInRect(
+        this.chaptersBtn.x,
+        this.chaptersBtn.y,
+        this.chaptersBtn.w,
+        this.chaptersBtn.h
+      );
       this.hoveredTitle = input.isPointerInRect(
         this.titleBtn.x,
         this.titleBtn.y,
         this.titleBtn.w,
         this.titleBtn.h
       );
-      game.setCursor(this.hoveredResume || this.hoveredTitle ? 'pointer' : 'default');
+      game.setCursor(
+        this.hoveredResume || this.hoveredChapters || this.hoveredTitle ? 'pointer' : 'default'
+      );
 
       if (input.pointer.justPressed) {
         if (this.hoveredResume) {
           game.audio.playShuttleClick();
           game.states.change(this.returnTo);
+        } else if (this.hoveredChapters) {
+          game.audio.playShuttleClick();
+          game.states.change('levelSelect');
         } else if (this.hoveredTitle) {
           game.audio.playShuttleClick();
           game.states.change('title');
@@ -631,21 +728,22 @@
       ctx.fillStyle = 'rgba(8, 6, 18, 0.72)';
       ctx.fillRect(0, 0, LS.CONFIG.VIRTUAL_WIDTH, LS.CONFIG.VIRTUAL_HEIGHT);
 
-      drawGlassPanel(ctx, 415, 195, 450, 320, 'rgba(243, 210, 134, 0.5)');
+      drawGlassPanel(ctx, 415, 178, 450, 356, 'rgba(243, 210, 134, 0.5)');
 
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
       ctx.font = `700 32px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('LOFT PAUSED', 640, 252);
+      ctx.fillText('LOFT PAUSED', 640, 236);
 
       ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
       ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Shortcuts: [1–5] Tune Wavelength · [S] Spectroscope · [D] Telemetry', 640, 466);
+      ctx.fillText('Shortcuts: [1–5] Tune Wavelength · [S] Spectroscope · [D] Telemetry', 640, 490);
       ctx.restore();
 
       drawButton(ctx, this.resumeBtn, 'Resume Exploration', this.hoveredResume, activeBand.color);
-      drawButton(ctx, this.titleBtn, 'Return to Title', this.hoveredTitle, activeBand.color);
+      drawButton(ctx, this.chaptersBtn, 'Chapter Selection', this.hoveredChapters, activeBand.color);
+      drawButton(ctx, this.titleBtn, 'Return to Main Menu', this.hoveredTitle, activeBand.color);
     }
   }
 
@@ -653,6 +751,7 @@
   LS.STATES = {
     BootState,
     TitleState,
+    LevelSelectState,
     LoftState,
     SpectroscopeState,
     PauseState

@@ -294,7 +294,7 @@
     _handleMenuAction(game, id) {
       if (id === 'play') {
         game.audio.playSpectralChime(game.session.activeBandIndex, 0.12);
-        game.states.change('loft');
+        game.states.change('levelSelect');
       } else if (id === 'howto' || id === 'settings' || id === 'credits') {
         game.audio.playShuttleClick();
         this.openPanel(id);
