@@ -169,25 +169,28 @@
         difficulty: 'Weaver',
         difficultyLevel: 3,
         icon: 'warp',
+        theme: 'tangled',
         maxAttempts: 7,
-        targetBandIndex: 2, // Moss Filament (530 nm)
-        requiredBands: [2, 4],
+        targetBandIndex: 1, // Start on Solar (590 nm)
+        requiredBands: [1, 2, 4],
         locks: [
-          { bandIndex: 2, requiredHits: 1 },
-          { bandIndex: 4, requiredHits: 2 }
+          { bandIndex: 1, requiredHits: 1, minRebounds: 1 }, // Solaris (465) via B0
+          { bandIndex: 2, requiredHits: 1, minRebounds: 2 }, // Verdant (640) via B2 -> B3 (2x)
+          { bandIndex: 4, requiredHits: 2, minRebounds: 1 }  // Astral (990) via B1 through timed gate
         ],
         bumpers: [
-          { cx: 340, cy: 448, length: 165, normalDeg: -13 },
-          { cx: 965, cy: 448, length: 165, normalDeg: -156 },
-          { cx: 220, cy: 268, length: 150, normalDeg: -32 },
-          { cx: 1040, cy: 268, length: 150, normalDeg: -155 }
+          { cx: 345, cy: 460, length: 135, normalDeg: -22 },  // B0: Lower-Left -> Solaris (465)
+          { cx: 935, cy: 452, length: 145, normalDeg: -143 }, // B1: Lower-Right -> Astral (990)
+          { cx: 195, cy: 255, length: 145, normalDeg: 16 },   // B2: Upper-Left Relay -> B3
+          { cx: 775, cy: 210, length: 145, normalDeg: -166 }  // B3: Upper-Right Prism -> Verdant (640)
         ],
         tangledWarps: [
-          { x1: 565, y1: 218, x2: 715, y2: 252, swayAmp: 10, moveAmp: 16, moveAxis: 'y', speed: 1.4 },
-          { x1: 550, y1: 465, x2: 730, y2: 448, swayAmp: 9, moveAmp: 18, moveAxis: 'x', speed: 1.2 },
-          { x1: 775, y1: 298, x2: 855, y2: 245, swayAmp: 8, moveAmp: 0, moveAxis: 'y', speed: 1.1 }
+          { x1: 460, y1: 198, x2: 535, y2: 198, swayAmp: 8, moveAmp: 52, moveAxis: 'y', speed: 1.45, pattern: 'pingpong' },
+          { x1: 865, y1: 285, x2: 940, y2: 285, swayAmp: 8, moveAmp: 68, moveAxis: 'x', speed: 1.45, pattern: 'sine' },
+          { x1: 565, y1: 472, x2: 715, y2: 472, swayAmp: 9, moveAmp: 28, moveAxis: 'x', speed: 1.25, pattern: 'sine' },
+          { x1: 1035, y1: 285, x2: 1125, y2: 285, swayAmp: 7, moveAmp: 0, moveAxis: 'x', speed: 1.0 }
         ],
-        description: 'Charge the Verdant lock and double-weave the reinforced Astral lock.'
+        description: 'Thread narrow moving warp gates to unlock Solaris, 2× Verdant, and double-charged Astral!'
       },
       {
         number: 4,

@@ -41,6 +41,7 @@
         moveAmp: spec.moveAmp || 0,
         moveAxis: spec.moveAxis || 'y',
         speed: spec.speed || 1.2,
+        pattern: spec.pattern || 'sine',
         phase: idx * 1.35,
         radius: 10,
         knotRadius: 17,
@@ -58,7 +59,17 @@
           w.hitFlash = Math.max(0, w.hitFlash - dt * 2.2);
         }
 
-        const shift = w.moveAmp > 0 ? Math.sin(this.time * w.speed + w.phase) * w.moveAmp : 0;
+        let shift = 0;
+        if (w.moveAmp > 0) {
+          const arg = this.time * w.speed + w.phase;
+          if (w.pattern === 'pingpong') {
+            // Smooth linear-feel predictable triangle oscillation (-1 to +1)
+            const tri = (2 / Math.PI) * Math.asin(Math.sin(arg));
+            shift = tri * w.moveAmp;
+          } else {
+            shift = Math.sin(arg) * w.moveAmp;
+          }
+        }
         const dx = w.moveAxis === 'x' ? shift : 0;
         const dy = w.moveAxis === 'y' ? shift : 0;
 
@@ -215,6 +226,11 @@
 
     render(ctx) {
       for (const w of this.warps) {
+        if (w.moveAmp > 0) {
+          this._renderPatrolTrack(ctx, w);
+        }
+      }
+      for (const w of this.warps) {
         this._renderWarpObstacle(ctx, w);
       }
 
@@ -261,6 +277,31 @@
       ctx.restore();
     }
 
+    _renderPatrolTrack(ctx, w) {
+      const baseCx = (w.baseX1 + w.baseX2) * 0.5;
+      const baseCy = (w.baseY1 + w.baseY2) * 0.5;
+      const sx = w.moveAxis === 'x' ? w.moveAmp : 0;
+      const sy = w.moveAxis === 'y' ? w.moveAmp : 0;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 77, 121, 0.24)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(baseCx - sx, baseCy - sy);
+      ctx.lineTo(baseCx + sx, baseCy + sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (const sign of [-1, 1]) {
+        ctx.fillStyle = 'rgba(255, 77, 121, 0.45)';
+        ctx.beginPath();
+        ctx.arc(baseCx + sx * sign, baseCy + sy * sign, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     _renderWarpObstacle(ctx, w) {
       const dx = w.x2 - w.x1;
       const dy = w.y2 - w.y1;
@@ -270,6 +311,20 @@
       const pulse = 0.5 + 0.5 * Math.sin(this.time * (w.previewTargeted ? 9 : 4.2) + w.phase);
 
       ctx.save();
+
+      // 0. Expanding Sonar Warning Animation when moving or preview-targeted
+      if (w.moveAmp > 0 || w.previewTargeted) {
+        const waveCycle = (this.time * (w.previewTargeted ? 2.1 : 0.95) + w.phase) % 1;
+        const warnR = 17 + waveCycle * (w.previewTargeted ? 28 : 20);
+        const warnAlpha = (1 - waveCycle) * (w.previewTargeted ? 0.55 : 0.24);
+        ctx.strokeStyle = w.previewTargeted
+          ? `rgba(255, 224, 102, ${warnAlpha.toFixed(3)})`
+          : `rgba(255, 59, 107, ${warnAlpha.toFixed(3)})`;
+        ctx.lineWidth = w.previewTargeted ? 1.8 : 1.2;
+        ctx.beginPath();
+        ctx.arc(w.cx, w.cy, warnR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // 1. Menacing crimson hazard aura behind the tangled knot
       const auraR = 32 + pulse * 6 + w.hitFlash * 16;

@@ -1039,6 +1039,7 @@
     _renderPlayfieldFrame(ctx, lvl) {
       const P = LS.CONFIG.PALETTE;
       const isCrystal = lvl && lvl.theme === 'crystal';
+      const isTangled = lvl && lvl.theme === 'tangled';
       ctx.save();
       this._roundRectPath(ctx, 64, 80, 1152, 562, 14);
       if (isCrystal) {
@@ -1047,15 +1048,29 @@
         cGrad.addColorStop(0.55, 'rgba(11, 22, 56, 0.76)');
         cGrad.addColorStop(1, 'rgba(6, 12, 32, 0.82)');
         ctx.fillStyle = cGrad;
+      } else if (isTangled) {
+        const tGrad = ctx.createRadialGradient(640, 310, 40, 640, 360, 660);
+        tGrad.addColorStop(0, 'rgba(38, 14, 48, 0.74)');
+        tGrad.addColorStop(0.55, 'rgba(20, 12, 36, 0.78)');
+        tGrad.addColorStop(1, 'rgba(10, 6, 20, 0.86)');
+        ctx.fillStyle = tGrad;
       } else {
         ctx.fillStyle = 'rgba(7, 13, 30, 0.72)';
       }
       ctx.fill();
-      ctx.strokeStyle = isCrystal ? 'rgba(114, 230, 255, 0.52)' : 'rgba(212, 175, 90, 0.44)';
+      ctx.strokeStyle = isCrystal
+        ? 'rgba(114, 230, 255, 0.52)'
+        : isTangled
+          ? 'rgba(255, 93, 122, 0.44)'
+          : 'rgba(212, 175, 90, 0.44)';
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      ctx.strokeStyle = isCrystal ? 'rgba(114, 230, 255, 0.06)' : 'rgba(212, 175, 90, 0.05)';
+      ctx.strokeStyle = isCrystal
+        ? 'rgba(114, 230, 255, 0.06)'
+        : isTangled
+          ? 'rgba(255, 93, 122, 0.055)'
+          : 'rgba(212, 175, 90, 0.05)';
       ctx.lineWidth = 1;
       for (let gx = 136; gx < 1160; gx += 64) {
         ctx.beginPath();
@@ -1070,9 +1085,11 @@
         ctx.stroke();
       }
 
-      // Faceted quartz crystal pillars along the uprights for crystal-themed levels
+      // Faceted quartz crystal pillars or taut tangled backdrop webbing
       if (isCrystal) {
         this._renderChamberQuartzClusters(ctx);
+      } else if (isTangled) {
+        this._renderChamberTangledWebbing(ctx);
       }
 
       for (const wallX of [this.bounds.left - 8, this.bounds.right]) {
@@ -1129,6 +1146,27 @@
       ctx.lineTo(360, 628);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
+    }
+
+    _renderChamberTangledWebbing(ctx) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(214, 51, 132, 0.16)';
+      ctx.lineWidth = 1.2;
+      const webLines = [
+        [96, 155, 220, 96],
+        [96, 200, 280, 96],
+        [96, 560, 240, 634],
+        [1184, 155, 1060, 96],
+        [1184, 200, 1000, 96],
+        [1184, 560, 1040, 634]
+      ];
+      for (const [x1, y1, x2, y2] of webLines) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1745,6 +1783,14 @@
             tip = `Tip: Press [${nextLock.bandIndex + 1}] (${nextLock.band.element}) & aim at a lower bumper!`;
           } else {
             tip = `Tip: Bank ${nextLock.band.element} off the ${nextLock.bandIndex === 1 ? 'Lower-Left' : 'Lower-Right'} Crystal!`;
+          }
+        } else if (lvl.number === 3 && nextLock) {
+          if (nextLock.minRebounds >= 2) {
+            tip = `Tip: Time Verdant [3] off Upper-Left Relay → Upper-Right Prism!`;
+          } else if (nextLock.bandIndex === 4) {
+            tip = `Tip: Wait for the right warp gate to slide left, then bank Astral [5]!`;
+          } else {
+            tip = `Tip: Select Solaris [2] and bank off the Lower-Left bumper!`;
           }
         }
       }
