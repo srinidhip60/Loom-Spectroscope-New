@@ -15,7 +15,7 @@
       this.focusedIndex = 0;
       this.lastHoveredId = null;
 
-      // Active sub-panel: null | 'howto' | 'settings' | 'credits'
+      // Active sub-panel: null | 'credits'
       this.activePanel = null;
       this.panelProgress = 0;
       this.panelTarget = 0;
@@ -288,8 +288,8 @@
       const keyboardBack =
         input.wasKeyPressed('Escape') ||
         input.wasKeyPressed('Backspace') ||
-        ((this.activePanel === 'howto' || this.activePanel === 'credits') &&
-          (input.wasKeyPressed('Enter') || input.wasKeyPressed('Space')));
+        input.wasKeyPressed('Enter') ||
+        input.wasKeyPressed('Space');
 
       if (keyboardBack) {
         game.audio.playShuttleClick();
@@ -360,13 +360,13 @@
       ctx.font = `400 12px ${LS.CONFIG.FONTS.ui}`;
       ctx.fillStyle = 'rgba(195, 203, 224, 0.62)';
       ctx.fillText(
-        'Mouse or ↑ ↓ + Enter to Navigate   ·   M: Audio   ·   F: Fullscreen   ·   v0.1.0',
+        `Click, Tap, or ↑ ↓ + Enter to Navigate   ·   M: Audio   ·   B: Music   ·   F: Fullscreen   ·   v${LS.CONFIG.VERSION}`,
         this.width * 0.5,
         668
       );
       ctx.restore();
 
-      // 7. Animated Modal Panel (How to Play / Settings / Credits)
+      // 7. Animated Modal Panel (Credits)
       const panelToShow = this.activePanel || this.closingPanel;
       if (panelToShow && this.panelProgress > 0.01) {
         this._renderModalPanel(game, ctx, panelToShow, this.panelProgress);

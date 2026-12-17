@@ -2498,7 +2498,7 @@
       ctx.font = `500 13px ${LS.CONFIG.FONTS.ui}`;
       ctx.fillStyle = P.ivory;
       ctx.fillText(
-        `${lvl ? lvl.name : 'Level 4'} · All absorption combinations attuned`,
+        `${lvl ? lvl.title : 'Elemental Resonance'} · All absorption combinations attuned`,
         cx,
         cy + 132
       );

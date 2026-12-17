@@ -3,7 +3,7 @@
 
   LS.CONFIG = Object.freeze({
     TITLE: 'Loom Spectroscope',
-    VERSION: '0.1.0',
+    VERSION: '1.0.0',
     VIRTUAL_WIDTH: 1280,
     VIRTUAL_HEIGHT: 720,
     MAX_DT: 0.05,
@@ -210,12 +210,12 @@
           { bandIndex: 4, comboBands: [4, 0], minRebounds: 1 }  // Astral + Ember combo
         ],
         bumpers: [
-          { cx: 335, cy: 455, length: 145, normalDeg: -37 },  // B0: Lower-Left -> Ember Slot (290)
-          { cx: 945, cy: 455, length: 145, normalDeg: -143 }, // B1: Lower-Right -> Astral Slot (990)
-          { cx: 195, cy: 295, length: 140, normalDeg: 14 },   // B2: Mid-Left Relay -> B3
-          { cx: 825, cy: 225, length: 145, normalDeg: -168 }, // B3: Upper-Right Prism -> Verdant Slot (640)
-          { cx: 1085, cy: 295, length: 140, normalDeg: 166 }, // B4: Mid-Right Relay -> B5
-          { cx: 455, cy: 230, length: 145, normalDeg: -12 }   // B5: Upper-Left Prism -> Verdant Slot (640)
+          { cx: 335, cy: 455, length: 145, normalDeg: -37 },   // B0: Lower-Left -> Ember Slot (290)
+          { cx: 935, cy: 465, length: 135, normalDeg: -144 },  // B1: Lower-Right -> Astral Slot (990)
+          { cx: 195, cy: 255, length: 145, normalDeg: 16 },    // B2: Mid-Left Relay -> B3
+          { cx: 775, cy: 205, length: 140, normalDeg: -166 },  // B3: Upper-Right Prism -> Verdant Slot (640)
+          { cx: 1085, cy: 330, length: 145, normalDeg: 164 },  // B4: Lower-Right Relay -> B5
+          { cx: 495, cy: 300, length: 140, normalDeg: -18.5 }  // B5: Mid-Left Prism -> Verdant Slot (640)
         ],
         tangledWarps: [
           { x1: 235, y1: 265, x2: 300, y2: 265, swayAmp: 8, moveAmp: 56, moveAxis: 'x', speed: 1.35, pattern: 'sine' },
@@ -246,12 +246,12 @@
         bumpers: [
           { cx: 325, cy: 482, length: 135, normalDeg: -38.0 },
           { cx: 955, cy: 482, length: 135, normalDeg: -140.0 },
-          { cx: 205, cy: 295, length: 135, normalDeg: -17.0 },
-          { cx: 1075, cy: 295, length: 135, normalDeg: -163.0 },
-          { cx: 505, cy: 285, length: 130, normalDeg: 122.5 },
-          { cx: 775, cy: 285, length: 130, normalDeg: 57.5 },
-          { cx: 738, cy: 176, length: 140, normalDeg: 10.0 },
-          { cx: 542, cy: 176, length: 140, normalDeg: 170.0 }
+          { cx: 205, cy: 295, length: 145, normalDeg: -17.0 },
+          { cx: 1075, cy: 295, length: 145, normalDeg: -163.0 },
+          { cx: 505, cy: 285, length: 145, normalDeg: 121.0 },
+          { cx: 775, cy: 285, length: 145, normalDeg: 59.0 },
+          { cx: 738, cy: 176, length: 145, normalDeg: 10.0 },
+          { cx: 542, cy: 176, length: 145, normalDeg: 170.0 }
         ],
         tangledWarps: [
           { x1: 235, y1: 192, x2: 315, y2: 192, swayAmp: 8, moveAmp: 58, moveAxis: 'x', speed: 1.35, pattern: 'sine' },
