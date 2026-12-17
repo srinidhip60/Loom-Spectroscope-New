@@ -25,7 +25,7 @@
       this.scaleY = 1;
 
       this.session = {
-        activeBandIndex: 3, // Start attuned to Skyline Strand (480 nm)
+        activeBandIndex: 1, // Start attuned to Saffron Weft (590 nm) for Level 1
         reducedParticles: false,
         currentLevelNumber: 1,
         unlockedLevelMax: 1,
@@ -33,8 +33,10 @@
         score: 0,
         attempts: 0,
         levelAttempts: 0,
+        levelResonancePoints: 0,
         maxAttempts: 6,
-        attemptsRemaining: 6
+        attemptsRemaining: 6,
+        lastVictoryBreakdown: null
       };
       this._storageKey = 'loom_spectroscope_progress_v1';
       this._settingsKey = 'loom_spectroscope_settings_v1';
@@ -316,17 +318,24 @@
       if (!this.isLevelUnlocked(levelNumber)) return;
       this.session.currentLevelNumber = levelNumber;
       this.session.levelAttempts = 0;
+      this.session.levelResonancePoints = 0;
+      this.session.lastVictoryBreakdown = null;
       const lvl = this.getCurrentLevel();
       this.session.maxAttempts = lvl.maxAttempts || 6;
       this.session.attemptsRemaining = this.session.maxAttempts;
-      const bandCount = LS.CONFIG.SPECTRAL_BANDS.length;
-      if (!this.isLevelCompleted(levelNumber)) {
-        this.session.activeBandIndex = (lvl.targetBandIndex + 2) % bandCount;
-      } else {
-        this.session.activeBandIndex = lvl.targetBandIndex;
-      }
+      this.session.activeBandIndex = lvl.targetBandIndex;
       this.audio.playSpectralChime(this.session.activeBandIndex, 0.12);
       this.states.change('spectroscope');
+    }
+
+    addLevelResonancePoints(points) {
+      if (points <= 0) return;
+      this.session.levelResonancePoints += points;
+      const lvl = this.getCurrentLevel();
+      if (!this.isLevelCompleted(lvl.number)) {
+        this.session.score += points;
+        this._saveProgress();
+      }
     }
 
     completeLevel(levelNumber) {
@@ -335,11 +344,44 @@
       if (levelNumber >= this.session.unlockedLevelMax) {
         this.session.unlockedLevelMax = Math.min(LS.CONFIG.LEVELS.length, levelNumber + 1);
       }
+
+      const maxAtt = this.session.maxAttempts || 6;
+      const remAtt = this.session.attemptsRemaining;
+      const baseBonus = 250 * levelNumber;
+      const attemptsBonus = remAtt * 60;
+      const efficiencyBonus = Math.max(50, 250 - this.session.levelAttempts * 15);
+      const resonancePoints = this.session.levelResonancePoints;
+      const completionBonus = baseBonus + attemptsBonus + efficiencyBonus;
+      const totalLevelScore = resonancePoints + completionBonus;
+
+      // 3 stars: full attempts left & <= 6 shots; 2 stars: >= half attempts left; else 1 star
+      const stars =
+        remAtt === maxAtt && this.session.levelAttempts <= 6
+          ? 3
+          : remAtt >= Math.ceil(maxAtt * 0.5)
+            ? 2
+            : 1;
+
       if (firstTime) {
-        const efficiencyBonus = Math.max(50, 250 - this.session.levelAttempts * 25);
-        this.session.score += 250 * levelNumber + efficiencyBonus;
+        this.session.score += completionBonus;
       }
+
+      this.session.lastVictoryBreakdown = {
+        levelNumber,
+        resonancePoints,
+        baseBonus,
+        attemptsBonus,
+        efficiencyBonus,
+        totalLevelScore,
+        stars,
+        shotsFired: this.session.levelAttempts,
+        attemptsRemaining: remAtt,
+        maxAttempts: maxAtt,
+        isReplay: !firstTime
+      };
+
       this._saveProgress();
+      return this.session.lastVictoryBreakdown;
     }
 
     resetProgress() {

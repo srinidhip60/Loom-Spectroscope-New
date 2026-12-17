@@ -113,18 +113,26 @@
         difficultyLevel: 1,
         icon: 'prism',
         maxAttempts: 6,
-        targetBandIndex: 3, // Skyline Strand (480 nm)
-        requiredBands: [3],
-        locks: [{ bandIndex: 3, requiredHits: 1 }],
+        targetBandIndex: 1, // Start coaching with Solar (590 nm) -> Tide (480 nm)
+        requiredBands: [1, 3],
+        locks: [
+          { bandIndex: 1, requiredHits: 1 },
+          { bandIndex: 3, requiredHits: 1 }
+        ],
         bumpers: [
-          { cx: 345, cy: 430, length: 165, normalDeg: -22 },
-          { cx: 935, cy: 430, length: 165, normalDeg: -158 },
-          { cx: 1005, cy: 255, length: 140, normalDeg: -140 }
+          { cx: 360, cy: 435, length: 175, normalDeg: -22 },
+          { cx: 920, cy: 435, length: 175, normalDeg: -158 }
         ],
         tangledWarps: [
-          { x1: 485, y1: 252, x2: 605, y2: 292, swayAmp: 8, moveAmp: 0, moveAxis: 'y', speed: 1.2 }
+          { x1: 580, y1: 245, x2: 700, y2: 245, swayAmp: 7, moveAmp: 0, moveAxis: 'y', speed: 1.1 },
+          { x1: 590, y1: 455, x2: 690, y2: 455, swayAmp: 7, moveAmp: 0, moveAxis: 'x', speed: 1.1 }
         ],
-        description: 'Rebound dusk rays off an angled bumper wall to awaken the Tide elemental lock.'
+        objectives: [
+          'Select Solar [2] (590nm) & bank off the Left Bumper',
+          'Select Tide [4] (480nm) & bank off the Right Bumper',
+          'Avoid the central crimson Tangled Warp threads'
+        ],
+        description: 'Bank Solar and Tide rays off twin angled bumpers while avoiding central tangled warps.'
       },
       {
         number: 2,

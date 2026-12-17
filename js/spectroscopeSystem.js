@@ -68,11 +68,14 @@
       this.rings = [];
       this.levelCompleted = false;
 
-      // Direct-path & hazard failure feedback
+      // Direct-path, hazard failure & victory feedback
       this.shieldFlash = 0;
       this.shieldFlashX = 640;
       this.failureFlash = 0;
       this.outOfAttempts = false;
+      this.victoryDelay = -1;
+      this.showVictory = false;
+      this.victoryAnim = 0;
 
       this.statusText = '';
       this.statusTimer = 0;
@@ -80,6 +83,11 @@
       // Out-of-Attempts Modal Buttons
       this.retryBtn = { id: 'retry', label: 'Retry Level [R]', x: 454, y: 398, w: 176, h: 44, hoverT: 0 };
       this.failChaptersBtn = { id: 'chapters', label: 'Chapters', x: 650, y: 398, w: 176, h: 44, hoverT: 0 };
+
+      // Level Victory Screen Buttons
+      this.victoryNextBtn = { id: 'vnext', label: 'Next Level →', x: 520, y: 498, w: 240, h: 46, hoverT: 0 };
+      this.victoryReplayBtn = { id: 'vreplay', label: 'Replay [R]', x: 356, y: 500, w: 148, h: 42, hoverT: 0 };
+      this.victoryChaptersBtn = { id: 'vchapters', label: 'Chapters', x: 776, y: 500, w: 148, h: 42, hoverT: 0 };
 
       // Bottom Control Dock Rects
       this.loftBtn = { id: 'loft', label: '← Weaving Loft [L]', x: 24, y: 656, w: 182, h: 42, hoverT: 0 };
@@ -148,6 +156,9 @@
       this.shieldFlash = 0;
       this.failureFlash = 0;
       this.outOfAttempts = false;
+      this.victoryDelay = -1;
+      this.showVictory = false;
+      this.victoryAnim = 0;
 
       this.emitter.angle = -Math.PI * 0.5;
       this.emitter.cooldown = 0;
@@ -208,6 +219,73 @@
       if (input.wasKeyPressed('KeyR')) {
         game.audio.playShuttleClick();
         game.startLevel(game.getCurrentLevel().number);
+        return;
+      }
+
+      // Victory countdown after unlocking final elemental lock
+      if (this.victoryDelay > 0) {
+        this.victoryDelay -= dt;
+        if (this.victoryDelay <= 0) {
+          this.victoryDelay = -1;
+          this.showVictory = true;
+          this.victoryAnim = 0;
+        }
+      }
+      if (this.showVictory) {
+        this.victoryAnim = Math.min(1, this.victoryAnim + dt * 3.5);
+        this.warpManager.update(dt * 0.4);
+        this.lockManager.update(dt);
+        this._updateEffects(dt);
+
+        const lvl = game.getCurrentLevel();
+        const hasNext = lvl.number < LS.CONFIG.LEVELS.length && game.isLevelUnlocked(lvl.number + 1);
+        this.victoryNextBtn.label = hasNext ? `Next: Level 0${lvl.number + 1} →` : 'All Chapters Woven';
+
+        const hNext = input.isPointerInRect(
+          this.victoryNextBtn.x,
+          this.victoryNextBtn.y,
+          this.victoryNextBtn.w,
+          this.victoryNextBtn.h
+        );
+        const hReplay = input.isPointerInRect(
+          this.victoryReplayBtn.x,
+          this.victoryReplayBtn.y,
+          this.victoryReplayBtn.w,
+          this.victoryReplayBtn.h
+        );
+        const hChap = input.isPointerInRect(
+          this.victoryChaptersBtn.x,
+          this.victoryChaptersBtn.y,
+          this.victoryChaptersBtn.w,
+          this.victoryChaptersBtn.h
+        );
+
+        this.victoryNextBtn.hoverT += ((hNext ? 1 : 0) - this.victoryNextBtn.hoverT) * Math.min(1, dt * 10);
+        this.victoryReplayBtn.hoverT += ((hReplay ? 1 : 0) - this.victoryReplayBtn.hoverT) * Math.min(1, dt * 10);
+        this.victoryChaptersBtn.hoverT += ((hChap ? 1 : 0) - this.victoryChaptersBtn.hoverT) * Math.min(1, dt * 10);
+
+        game.setCursor(hudResult.hovered || hNext || hReplay || hChap ? 'pointer' : 'default');
+
+        if (input.wasKeyPressed('Enter') || input.wasKeyPressed('Space')) {
+          if (hasNext) game.startLevel(lvl.number + 1);
+          else game.states.change('levelSelect');
+          return;
+        }
+        if (input.wasKeyPressed('Escape')) {
+          game.states.change('levelSelect');
+          return;
+        }
+        if (input.pointer.justPressed) {
+          if (hNext) {
+            if (hasNext) game.startLevel(lvl.number + 1);
+            else game.states.change('levelSelect');
+          } else if (hReplay) {
+            game.startLevel(lvl.number);
+          } else if (hChap) {
+            game.audio.playShuttleClick();
+            game.states.change('levelSelect');
+          }
+        }
         return;
       }
 
@@ -710,13 +788,13 @@
       }
 
       if (result.points > 0) {
-        game.session.score += result.points;
-        game._saveProgress();
+        game.addLevelResonancePoints(result.points);
       }
 
       if (result.newlyCompleted && !this.levelCompleted) {
         this.levelCompleted = true;
         game.completeLevel(lvl.number);
+        this.victoryDelay = 0.85;
       }
 
       if (result.statusText) {
@@ -939,15 +1017,18 @@
         this._renderFailureFlash(ctx);
       }
 
-      // 10. Reusable In-Game HUD
+      // 10. Reusable In-Game HUD & Level Objectives Card
       game.hud.render(game, ctx);
+      this._renderObjectivesCard(game, ctx, lvl);
 
       // 11. Bottom Spectral Swatch & Control Dock
       this._renderBottomDock(game, ctx, activeBand);
 
-      // 12. Out-of-Attempts Failure Overlay
+      // 12. Out-of-Attempts or Victory Screen Overlay
       if (this.outOfAttempts) {
         this._renderOutOfAttemptsOverlay(ctx, lvl);
+      } else if (this.showVictory) {
+        this._renderVictoryScreen(game, ctx, lvl);
       }
     }
 
@@ -1316,10 +1397,10 @@
       ctx.font = `600 11px ${LS.CONFIG.FONTS.mono}`;
       ctx.fillStyle = P.antiqueGoldLight;
       ctx.textAlign = 'right';
-      ctx.fillText(`AIM ${angleDeg}°`, -62, 0);
+      ctx.fillText(`AIM ${angleDeg}°`, -58, 0);
       ctx.textAlign = 'left';
       ctx.fillStyle = P.mutedText;
-      ctx.fillText(`PRISM ${tiltDeg >= 0 ? `+${tiltDeg}` : tiltDeg}° [Q/E]`, 62, 0);
+      ctx.fillText(`TILT ${tiltDeg >= 0 ? `+${tiltDeg}` : tiltDeg}° [Q/E]`, 58, 0);
       ctx.restore();
     }
 
@@ -1499,6 +1580,244 @@
       for (let i = 0; i < lines.length; i += 1) {
         ctx.fillText(lines[i], cx, startY + i * lineHeight);
       }
+    }
+
+    _renderObjectivesCard(game, ctx, lvl) {
+      const P = LS.CONFIG.PALETTE;
+      const locks = this.lockManager.locks;
+      const unlockedCount = locks.filter((l) => l.unlocked).length;
+
+      const x = 796;
+      const y = 532;
+      const w = 408;
+      const h = 100;
+
+      ctx.save();
+      this._roundRectPath(ctx, x, y, w, h, 10);
+      ctx.fillStyle = 'rgba(8, 15, 36, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(212, 175, 90, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Header
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 10.5px ${LS.CONFIG.FONTS.mono}`;
+      ctx.fillStyle = P.antiqueGoldLight;
+      ctx.fillText(`LEVEL 0${lvl.number} OBJECTIVES`, x + 14, y + 16);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = unlockedCount === locks.length ? P.antiqueGoldLight : P.mutedText;
+      ctx.fillText(`${unlockedCount} / ${locks.length} LOCKS`, x + w - 14, y + 16);
+
+      // Compact lock checklist (up to 4 locks in 2 columns if >2, or 1 column if <=2)
+      const twoCol = locks.length > 2;
+      for (let i = 0; i < locks.length; i += 1) {
+        const l = locks[i];
+        const col = twoCol ? i % 2 : 0;
+        const row = twoCol ? Math.floor(i / 2) : i;
+        const lx = x + 16 + col * 196;
+        const ly = y + 38 + row * 19;
+
+        ctx.fillStyle = l.unlocked ? P.antiqueGoldLight : l.band.color;
+        ctx.beginPath();
+        ctx.arc(lx + 4, ly, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.font = `500 11.5px ${LS.CONFIG.FONTS.ui}`;
+        ctx.fillStyle = l.unlocked ? P.antiqueGoldLight : P.ivory;
+        const label = twoCol
+          ? `${l.band.element} [${l.bandIndex + 1}] ${l.unlocked ? '✓' : `${l.hits}/${l.requiredHits}`}`
+          : `${l.band.element} Lock (${l.band.wavelengthNm}nm · Key ${l.bandIndex + 1}) ${l.unlocked ? '✓' : `· ${l.hits}/${l.requiredHits}`}`;
+        ctx.fillText(label, lx + 14, ly + 0.5);
+      }
+
+      // Beginner Coaching Tip for Level 1 (or concise indirect-rebound reminder)
+      let tip = 'Bank rays off angled bumpers — direct paths are blocked.';
+      if (lvl.number === 1 && !this.levelCompleted) {
+        const nextLock = locks.find((l) => !l.unlocked);
+        if (nextLock) {
+          if (game.session.activeBandIndex !== nextLock.bandIndex) {
+            tip = `Tip: Press [${nextLock.bandIndex + 1}] (${nextLock.band.element}) & aim at a bumper!`;
+          } else {
+            const sideHint = nextLock.bandIndex === 1 ? 'Left' : 'Right';
+            tip = `Tip: Aim at ${sideHint} Bumper until ◎ shows, then Click!`;
+          }
+        }
+      }
+
+      ctx.textAlign = 'left';
+      ctx.font = `italic 11.5px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillStyle = P.antiqueGold;
+      ctx.fillText(tip, x + 14, y + h - 14);
+      ctx.restore();
+    }
+
+    _renderVictoryScreen(game, ctx, lvl) {
+      const P = LS.CONFIG.PALETTE;
+      const ease = 1 - Math.pow(1 - this.victoryAnim, 3);
+      const breakdown = game.session.lastVictoryBreakdown || {
+        resonancePoints: game.session.levelResonancePoints || 0,
+        baseBonus: 250 * lvl.number,
+        attemptsBonus: game.session.attemptsRemaining * 60,
+        efficiencyBonus: 150,
+        totalLevelScore: 250 * lvl.number + game.session.attemptsRemaining * 60 + 150,
+        stars: 3,
+        shotsFired: game.session.levelAttempts,
+        attemptsRemaining: game.session.attemptsRemaining,
+        maxAttempts: game.session.maxAttempts,
+        isReplay: false
+      };
+
+      const px = 330;
+      const py = 100;
+      const pw = 620;
+      const ph = 478;
+      const cx = px + pw * 0.5;
+      const cy = py + ph * 0.5;
+
+      ctx.save();
+      ctx.fillStyle = `rgba(4, 7, 18, ${(0.82 * ease).toFixed(3)})`;
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      ctx.globalAlpha = ease;
+      ctx.translate(cx, cy);
+      ctx.scale(0.92 + 0.08 * ease, 0.92 + 0.08 * ease);
+      ctx.translate(-cx, -cy);
+
+      // Card surface
+      this._roundRectPath(ctx, px, py, pw, ph, 16);
+      const bg = ctx.createLinearGradient(px, py, px, py + ph);
+      bg.addColorStop(0, '#12224c');
+      bg.addColorStop(1, '#070e22');
+      ctx.fillStyle = bg;
+      ctx.shadowColor = 'rgba(246, 223, 157, 0.25)';
+      ctx.shadowBlur = 32;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.strokeStyle = P.antiqueGoldLight;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(246, 223, 157, 0.22)';
+      ctx.lineWidth = 1;
+      this._roundRectPath(ctx, px + 8, py + 8, pw - 16, ph - 16, 12);
+      ctx.stroke();
+
+      // 3-Star Rating Row
+      for (let i = 0; i < 3; i += 1) {
+        const sx = cx + (i - 1) * 52;
+        const sy = py + 50 - (i === 1 ? 8 : 0);
+        const lit = i < breakdown.stars;
+        this._drawVictoryStar(ctx, sx, sy, i === 1 ? 19 : 15, lit, P);
+      }
+
+      // Header
+      ctx.textAlign = 'center';
+      ctx.fillStyle = P.antiqueGoldLight;
+      ctx.font = `700 28px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillText(`LEVEL 0${lvl.number} COMPLETE`, cx, py + 102);
+
+      ctx.fillStyle = P.ivory;
+      ctx.font = `italic 16px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillText(`${lvl.title} — All Elemental Locks Harmonized`, cx, py + 130);
+
+      // Score Breakdown Card
+      const bx = px + 56;
+      const by = py + 154;
+      const bw = pw - 112;
+      const bh = 196;
+      this._roundRectPath(ctx, bx, by, bw, bh, 10);
+      ctx.fillStyle = 'rgba(6, 11, 26, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(212, 175, 90, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      const rows = [
+        { label: 'Elemental Locks & Rebounds', value: `+${breakdown.resonancePoints}` },
+        { label: `Chapter Clear Base (Level ${lvl.number})`, value: `+${breakdown.baseBonus}` },
+        {
+          label: `Attempts Remaining (${breakdown.attemptsRemaining}/${breakdown.maxAttempts} × 60)`,
+          value: `+${breakdown.attemptsBonus}`
+        },
+        { label: `Weaving Efficiency (${breakdown.shotsFired} shots)`, value: `+${breakdown.efficiencyBonus}` }
+      ];
+
+      let ry = by + 26;
+      for (const row of rows) {
+        ctx.textAlign = 'left';
+        ctx.font = `400 13.5px ${LS.CONFIG.FONTS.ui}`;
+        ctx.fillStyle = P.mutedText;
+        ctx.fillText(row.label, bx + 20, ry);
+
+        ctx.textAlign = 'right';
+        ctx.font = `600 14px ${LS.CONFIG.FONTS.mono}`;
+        ctx.fillStyle = P.ivory;
+        ctx.fillText(row.value, bx + bw - 20, ry);
+        ry += 28;
+      }
+
+      // Divider
+      ctx.strokeStyle = 'rgba(212, 175, 90, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(bx + 18, by + 138);
+      ctx.lineTo(bx + bw - 18, by + 138);
+      ctx.stroke();
+
+      // Total Level Score & Cumulative Total
+      ctx.textAlign = 'left';
+      ctx.font = `700 16px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillStyle = P.antiqueGoldLight;
+      ctx.fillText(breakdown.isReplay ? 'REPLAY SCORE' : 'LEVEL SCORE EARNED', bx + 20, by + 162);
+
+      ctx.textAlign = 'right';
+      ctx.font = `700 20px ${LS.CONFIG.FONTS.mono}`;
+      ctx.fillText(String(breakdown.totalLevelScore), bx + bw - 20, by + 162);
+
+      ctx.textAlign = 'center';
+      ctx.font = `500 12.5px ${LS.CONFIG.FONTS.mono}`;
+      ctx.fillStyle = '#72e6ff';
+      const nextText =
+        lvl.number < LS.CONFIG.LEVELS.length
+          ? `TOTAL ADVENTURE SCORE: ${game.session.score}   ·   LEVEL 0${lvl.number + 1} UNLOCKED!`
+          : `TOTAL ADVENTURE SCORE: ${game.session.score}   ·   ALL CHAPTERS MASTERED!`;
+      ctx.fillText(nextText, cx, py + 372);
+      ctx.restore();
+
+      // Action Buttons
+      this._drawDockButton(ctx, this.victoryReplayBtn, P.antiqueGold, false);
+      this._drawDockButton(ctx, this.victoryNextBtn, P.antiqueGoldLight, true);
+      this._drawDockButton(ctx, this.victoryChaptersBtn, P.antiqueGold, false);
+    }
+
+    _drawVictoryStar(ctx, cx, cy, r, lit, P) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (lit) {
+        ctx.shadowColor = 'rgba(246, 223, 157, 0.7)';
+        ctx.shadowBlur = 14;
+      }
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const rad = i % 2 === 0 ? r : r * 0.44;
+        const a = (i / 10) * Math.PI * 2 - Math.PI * 0.5;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = lit ? P.antiqueGoldLight : 'rgba(18, 30, 62, 0.75)';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = lit ? '#ffffff' : 'rgba(212, 175, 90, 0.35)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
     }
 
     _renderFailureFlash(ctx) {
