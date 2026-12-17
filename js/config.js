@@ -112,6 +112,7 @@
         difficulty: 'Initiate',
         difficultyLevel: 1,
         icon: 'prism',
+        maxAttempts: 6,
         targetBandIndex: 3, // Skyline Strand (480 nm)
         requiredBands: [3],
         locks: [{ bandIndex: 3, requiredHits: 1 }],
@@ -119,6 +120,9 @@
           { cx: 345, cy: 430, length: 165, normalDeg: -22 },
           { cx: 935, cy: 430, length: 165, normalDeg: -158 },
           { cx: 1005, cy: 255, length: 140, normalDeg: -140 }
+        ],
+        tangledWarps: [
+          { x1: 485, y1: 252, x2: 605, y2: 292, swayAmp: 8, moveAmp: 0, moveAxis: 'y', speed: 1.2 }
         ],
         description: 'Rebound dusk rays off an angled bumper wall to awaken the Tide elemental lock.'
       },
@@ -129,6 +133,7 @@
         difficulty: 'Apprentice',
         difficultyLevel: 2,
         icon: 'crystal',
+        maxAttempts: 6,
         targetBandIndex: 1, // Saffron Weft (590 nm)
         requiredBands: [1, 3],
         locks: [
@@ -141,6 +146,10 @@
           { cx: 230, cy: 265, length: 145, normalDeg: -40 },
           { cx: 1050, cy: 265, length: 145, normalDeg: -140 }
         ],
+        tangledWarps: [
+          { x1: 575, y1: 228, x2: 705, y2: 228, swayAmp: 9, moveAmp: 14, moveAxis: 'y', speed: 1.3 },
+          { x1: 560, y1: 455, x2: 720, y2: 455, swayAmp: 9, moveAmp: 0, moveAxis: 'x', speed: 1.0 }
+        ],
         description: 'Bank Solar and Tide rays off twin angled crystal walls to unlock both seals.'
       },
       {
@@ -150,6 +159,7 @@
         difficulty: 'Weaver',
         difficultyLevel: 3,
         icon: 'warp',
+        maxAttempts: 7,
         targetBandIndex: 2, // Moss Filament (530 nm)
         requiredBands: [2, 4],
         locks: [
@@ -162,6 +172,11 @@
           { cx: 220, cy: 268, length: 150, normalDeg: -32 },
           { cx: 1040, cy: 268, length: 150, normalDeg: -155 }
         ],
+        tangledWarps: [
+          { x1: 565, y1: 218, x2: 715, y2: 252, swayAmp: 10, moveAmp: 16, moveAxis: 'y', speed: 1.4 },
+          { x1: 550, y1: 465, x2: 730, y2: 448, swayAmp: 9, moveAmp: 18, moveAxis: 'x', speed: 1.2 },
+          { x1: 775, y1: 298, x2: 855, y2: 245, swayAmp: 8, moveAmp: 0, moveAxis: 'y', speed: 1.1 }
+        ],
         description: 'Charge the Verdant lock and double-weave the reinforced Astral lock.'
       },
       {
@@ -171,6 +186,7 @@
         difficulty: 'Adept',
         difficultyLevel: 4,
         icon: 'elements',
+        maxAttempts: 7,
         targetBandIndex: 0, // Ember Warp (650 nm)
         requiredBands: [0, 1, 2],
         locks: [
@@ -185,6 +201,11 @@
           { cx: 1035, cy: 270, length: 145, normalDeg: -152 },
           { cx: 780, cy: 248, length: 130, normalDeg: -145 }
         ],
+        tangledWarps: [
+          { x1: 575, y1: 210, x2: 705, y2: 210, swayAmp: 10, moveAmp: 14, moveAxis: 'y', speed: 1.5 },
+          { x1: 550, y1: 465, x2: 730, y2: 465, swayAmp: 9, moveAmp: 20, moveAxis: 'x', speed: 1.3 },
+          { x1: 870, y1: 215, x2: 960, y2: 255, swayAmp: 8, moveAmp: 0, moveAxis: 'y', speed: 1.1 }
+        ],
         description: 'Harmonize Ember (2×), Solar, and Verdant locks through angled rebounds.'
       },
       {
@@ -194,6 +215,7 @@
         difficulty: 'Master',
         difficultyLevel: 5,
         icon: 'spectroscope',
+        maxAttempts: 8,
         targetBandIndex: 4, // Astral Silk (415 nm)
         requiredBands: [0, 2, 3, 4],
         locks: [
@@ -209,6 +231,12 @@
           { cx: 1040, cy: 270, length: 145, normalDeg: -156 },
           { cx: 485, cy: 238, length: 130, normalDeg: -148 },
           { cx: 795, cy: 238, length: 130, normalDeg: -32 }
+        ],
+        tangledWarps: [
+          { x1: 580, y1: 202, x2: 700, y2: 202, swayAmp: 10, moveAmp: 14, moveAxis: 'y', speed: 1.6 },
+          { x1: 560, y1: 472, x2: 720, y2: 472, swayAmp: 9, moveAmp: 20, moveAxis: 'x', speed: 1.4 },
+          { x1: 375, y1: 280, x2: 435, y2: 315, swayAmp: 8, moveAmp: 10, moveAxis: 'y', speed: 1.5 },
+          { x1: 845, y1: 315, x2: 905, y2: 280, swayAmp: 8, moveAmp: 10, moveAxis: 'y', speed: 1.5 }
         ],
         description: 'Unlock all four elemental seals across six crystal walls to weave the grand tapestry.'
       }

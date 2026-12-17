@@ -151,14 +151,16 @@
       ctx.lineTo(s.x + 114, s.y + s.h - 10);
       ctx.stroke();
 
-      // Attempts
+      // Attempts Remaining
+      const rem = game.session.attemptsRemaining;
+      const maxAtt = game.session.maxAttempts || 6;
       ctx.font = `600 9.5px ${LS.CONFIG.FONTS.mono}`;
       ctx.fillStyle = P.mutedText;
-      ctx.fillText('ATTEMPTS', s.x + 130, 28);
+      ctx.fillText('ATTEMPTS LEFT', s.x + 128, 28);
 
       ctx.font = `700 16px ${LS.CONFIG.FONTS.mono}`;
-      ctx.fillStyle = P.ivory;
-      ctx.fillText(String(game.session.attempts), s.x + 130, 48);
+      ctx.fillStyle = rem <= 1 ? '#ff6b8b' : rem <= 2 ? '#ffbe55' : P.ivory;
+      ctx.fillText(`${rem} / ${maxAtt}`, s.x + 128, 48);
 
       // Divider 2
       ctx.beginPath();

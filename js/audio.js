@@ -425,6 +425,48 @@
       osc.start(now);
       osc.stop(now + 0.24);
     }
+
+    /**
+     * Play a sharp electric snap & dissonant drop when a band strikes a tangled warp.
+     */
+    playHazardHit() {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(240, now);
+      osc1.frequency.exponentialRampToValueAtTime(72, now + 0.28);
+
+      osc2.type = 'square';
+      osc2.frequency.setValueAtTime(175, now);
+      osc2.frequency.exponentialRampToValueAtTime(58, now + 0.28);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(780, now);
+      filter.frequency.exponentialRampToValueAtTime(220, now + 0.28);
+
+      const vol = this._effectiveSfxGain(0.12);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + 0.34);
+      osc2.stop(now + 0.34);
+    }
   }
 
   LS.AudioEngine = AudioEngine;

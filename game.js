@@ -32,7 +32,9 @@
         completedLevels: new Set(),
         score: 0,
         attempts: 0,
-        levelAttempts: 0
+        levelAttempts: 0,
+        maxAttempts: 6,
+        attemptsRemaining: 6
       };
       this._storageKey = 'loom_spectroscope_progress_v1';
       this._settingsKey = 'loom_spectroscope_settings_v1';
@@ -294,6 +296,11 @@
       this._saveProgress();
     }
 
+    loseAttempt() {
+      this.session.attemptsRemaining = Math.max(0, this.session.attemptsRemaining - 1);
+      return this.session.attemptsRemaining;
+    }
+
     getLevelProgressRatio() {
       const lvl = this.getCurrentLevel();
       if (this.isLevelCompleted(lvl.number)) return 1.0;
@@ -310,6 +317,8 @@
       this.session.currentLevelNumber = levelNumber;
       this.session.levelAttempts = 0;
       const lvl = this.getCurrentLevel();
+      this.session.maxAttempts = lvl.maxAttempts || 6;
+      this.session.attemptsRemaining = this.session.maxAttempts;
       const bandCount = LS.CONFIG.SPECTRAL_BANDS.length;
       if (!this.isLevelCompleted(levelNumber)) {
         this.session.activeBandIndex = (lvl.targetBandIndex + 2) % bandCount;
@@ -340,6 +349,8 @@
       this.session.score = 0;
       this.session.attempts = 0;
       this.session.levelAttempts = 0;
+      this.session.maxAttempts = LS.CONFIG.LEVELS[0].maxAttempts || 6;
+      this.session.attemptsRemaining = this.session.maxAttempts;
       this._saveProgress();
     }
 

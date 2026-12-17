@@ -35,6 +35,7 @@
         slotPositions: [0.12, 0.31, 0.5, 0.69, 0.88]
       };
       this.lockManager = new LS.ElementalLockManager();
+      this.warpManager = new LS.TangledWarpManager();
 
       // Controllable Light Emitter (Bottom Center)
       this.emitter = {
@@ -67,12 +68,18 @@
       this.rings = [];
       this.levelCompleted = false;
 
-      // Direct-path barrier feedback
+      // Direct-path & hazard failure feedback
       this.shieldFlash = 0;
       this.shieldFlashX = 640;
+      this.failureFlash = 0;
+      this.outOfAttempts = false;
 
       this.statusText = '';
       this.statusTimer = 0;
+
+      // Out-of-Attempts Modal Buttons
+      this.retryBtn = { id: 'retry', label: 'Retry Level [R]', x: 454, y: 398, w: 176, h: 44, hoverT: 0 };
+      this.failChaptersBtn = { id: 'chapters', label: 'Chapters', x: 650, y: 398, w: 176, h: 44, hoverT: 0 };
 
       // Bottom Control Dock Rects
       this.loftBtn = { id: 'loft', label: '← Weaving Loft [L]', x: 24, y: 656, w: 182, h: 42, hoverT: 0 };
@@ -137,7 +144,10 @@
       this.rings = [];
       this.levelCompleted = game.isLevelCompleted(lvl.number);
       this.lockManager.loadForLevel(lvl, this.levelCompleted, this.spectrumBar);
+      this.warpManager.loadForLevel(lvl);
       this.shieldFlash = 0;
+      this.failureFlash = 0;
+      this.outOfAttempts = false;
 
       this.emitter.angle = -Math.PI * 0.5;
       this.emitter.cooldown = 0;
@@ -176,6 +186,7 @@
       if (this.emitter.recoil > 0) this.emitter.recoil = Math.max(0, this.emitter.recoil - dt * 5);
       if (this.shuttle.pulse > 0) this.shuttle.pulse = Math.max(0, this.shuttle.pulse - dt * 3);
       if (this.shieldFlash > 0) this.shieldFlash = Math.max(0, this.shieldFlash - dt * 2.8);
+      if (this.failureFlash > 0) this.failureFlash = Math.max(0, this.failureFlash - dt * 2.2);
 
       for (const b of this.bumpers) {
         if (b.hitGlow > 0) b.hitGlow = Math.max(0, b.hitGlow - dt * 2.5);
@@ -185,13 +196,63 @@
 
       // 1. Reusable HUD Update
       const hudResult = game.hud.update(game, dt, {
-        allowCycleBand: true,
+        allowCycleBand: !this.outOfAttempts,
         onCycleBand: (idx) => {
           const b = LS.CONFIG.SPECTRAL_BANDS[idx];
           this._setStatus(`Emitter tuned to ${b.name} (${b.wavelengthNm} nm).`, 3.2);
         }
       });
       if (hudResult.consumed) return;
+
+      // Retry shortcut [R]
+      if (input.wasKeyPressed('KeyR')) {
+        game.audio.playShuttleClick();
+        game.startLevel(game.getCurrentLevel().number);
+        return;
+      }
+
+      // If out of attempts, handle Retry / Chapters modal only
+      if (this.outOfAttempts) {
+        this.warpManager.update(dt);
+        this.lockManager.update(dt);
+        this._updateEffects(dt);
+
+        const hoverRetry = input.isPointerInRect(
+          this.retryBtn.x,
+          this.retryBtn.y,
+          this.retryBtn.w,
+          this.retryBtn.h
+        );
+        const hoverFailChapters = input.isPointerInRect(
+          this.failChaptersBtn.x,
+          this.failChaptersBtn.y,
+          this.failChaptersBtn.w,
+          this.failChaptersBtn.h
+        );
+        this.retryBtn.hoverT += ((hoverRetry ? 1 : 0) - this.retryBtn.hoverT) * Math.min(1, dt * 10);
+        this.failChaptersBtn.hoverT +=
+          ((hoverFailChapters ? 1 : 0) - this.failChaptersBtn.hoverT) * Math.min(1, dt * 10);
+
+        game.setCursor(hudResult.hovered || hoverRetry || hoverFailChapters ? 'pointer' : 'default');
+
+        if (input.wasKeyPressed('Enter') || input.wasKeyPressed('Space')) {
+          game.startLevel(game.getCurrentLevel().number);
+          return;
+        }
+        if (input.wasKeyPressed('Escape')) {
+          game.states.change('levelSelect');
+          return;
+        }
+        if (input.pointer.justPressed) {
+          if (hoverRetry) {
+            game.startLevel(game.getCurrentLevel().number);
+          } else if (hoverFailChapters) {
+            game.audio.playShuttleClick();
+            game.states.change('levelSelect');
+          }
+        }
+        return;
+      }
 
       // 2. Navigation shortcuts
       if (input.wasKeyPressed('Escape') || input.wasKeyPressed('KeyP')) {
@@ -363,7 +424,8 @@
         }
       }
 
-      // 7. Update Flying Light Bands, Lock Animations & Effects
+      // 7. Update Tangled Warps, Flying Light Bands, Lock Animations & Effects
+      this.warpManager.update(dt);
       this._updateBands(game, dt);
       this.lockManager.update(dt);
       this._updateEffects(dt);
@@ -512,8 +574,34 @@
           const stepDx = b.vx * stepDt;
           const stepDy = b.vy * stepDt;
 
-          // 1. Check Angled Bumper Wall Collision first
+          // 1. Check Angled Bumper Wall vs Tangled Warp Hazard (nearest hit wins)
           const bumperHit = this._findNearestBumperHit(prevX, prevY, stepDx, stepDy, b.lastBumperId);
+          const warpHit = this.warpManager.findNearestHit(prevX, prevY, stepDx, stepDy);
+
+          if (warpHit && (!bumperHit || warpHit.t <= bumperHit.t)) {
+            b.trail.push({ x: warpHit.hx, y: warpHit.hy });
+            b.alive = false;
+            this.failureFlash = 1.0;
+            this.warpManager.triggerFailureEffect(warpHit.warp, warpHit.hx, warpHit.hy, bandColor);
+            game.audio.playHazardHit();
+
+            if (!this.levelCompleted) {
+              const left = game.loseAttempt();
+              if (left <= 0) {
+                this.outOfAttempts = true;
+                this._setStatus('Weave severed! All available attempts exhausted — retry chapter.', 8.0);
+              } else {
+                this._setStatus(
+                  `Tangled warp severed your light band! ${left} attempt${left === 1 ? '' : 's'} remaining.`,
+                  3.8
+                );
+              }
+            } else {
+              this._setStatus('Tangled warp hazard struck!', 2.4);
+            }
+            break;
+          }
+
           if (bumperHit) {
             b.x = bumperHit.hx + bumperHit.nx * 0.8;
             b.y = bumperHit.hy + bumperHit.ny * 0.8;
@@ -706,6 +794,23 @@
         const stepDy = vy * stepSize;
 
         const hit = this._findNearestBumperHit(prevX, prevY, stepDx, stepDy, lastBumperId);
+        const warpHit = this.warpManager.findNearestHit(prevX, prevY, stepDx, stepDy);
+
+        if (warpHit && (!hit || warpHit.t <= hit.t)) {
+          warpHit.warp.previewTargeted = true;
+          currentSegment.points.push({ x: warpHit.hx, y: warpHit.hy });
+          segments.push(currentSegment);
+          return {
+            segments,
+            reboundNodes,
+            hitTop: false,
+            hitWarp: true,
+            endX: warpHit.hx,
+            endY: warpHit.hy,
+            validIndirect: false
+          };
+        }
+
         if (hit) {
           currentSegment.points.push({ x: hit.hx, y: hit.hy });
           segments.push(currentSegment);
@@ -815,8 +920,9 @@
       // 5. Dotted Aim Preview Ray (highlighting direct vs indirect rebound paths)
       this._renderAimPreview(ctx, activeBand, game.session.activeBandIndex);
 
-      // 6. Angled Bumper Walls
+      // 6. Angled Bumper Walls & Tangled Warp Obstacles
       this._renderAngledBumpers(ctx);
+      this.warpManager.render(ctx);
 
       // 7. Horizontal Weft Rail & Shuttle-Weft Spectroscope
       this._renderWeftRailAndShuttle(ctx, activeBand);
@@ -828,11 +934,21 @@
       this._renderFlyingBands(ctx);
       this._renderCollisionEffects(ctx);
 
+      // Crimson Failure Vignette Pulse
+      if (this.failureFlash > 0.02) {
+        this._renderFailureFlash(ctx);
+      }
+
       // 10. Reusable In-Game HUD
       game.hud.render(game, ctx);
 
       // 11. Bottom Spectral Swatch & Control Dock
       this._renderBottomDock(game, ctx, activeBand);
+
+      // 12. Out-of-Attempts Failure Overlay
+      if (this.outOfAttempts) {
+        this._renderOutOfAttemptsOverlay(ctx, lvl);
+      }
     }
 
     _renderPlayfieldFrame(ctx) {
@@ -1044,8 +1160,21 @@
         ctx.fill();
       }
 
-      // End reticle (Indirect Lock Ready vs Direct Blocked)
-      if (preview.hitTop) {
+      // End reticle (Indirect Lock Ready vs Direct Blocked vs Tangled Hazard)
+      if (preview.hitWarp) {
+        ctx.strokeStyle = '#ff4d79';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(preview.endX, preview.endY, 10, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(preview.endX - 6, preview.endY - 6);
+        ctx.lineTo(preview.endX + 6, preview.endY + 6);
+        ctx.moveTo(preview.endX + 6, preview.endY - 6);
+        ctx.lineTo(preview.endX - 6, preview.endY + 6);
+        ctx.stroke();
+      } else if (preview.hitTop) {
         if (preview.validIndirect) {
           ctx.strokeStyle = LS.CONFIG.PALETTE.antiqueGoldLight;
           ctx.lineWidth = 1.8;
@@ -1370,6 +1499,56 @@
       for (let i = 0; i < lines.length; i += 1) {
         ctx.fillText(lines[i], cx, startY + i * lineHeight);
       }
+    }
+
+    _renderFailureFlash(ctx) {
+      ctx.save();
+      this._roundRectPath(ctx, 64, 80, 1152, 562, 14);
+      ctx.strokeStyle = `rgba(255, 59, 107, ${(0.85 * this.failureFlash).toFixed(3)})`;
+      ctx.lineWidth = 6 * this.failureFlash + 1;
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(180, 16, 54, ${(0.18 * this.failureFlash).toFixed(3)})`;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _renderOutOfAttemptsOverlay(ctx, lvl) {
+      const P = LS.CONFIG.PALETTE;
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 8, 18, 0.78)';
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      this._roundRectPath(ctx, 390, 214, 500, 260, 16);
+      const bg = ctx.createLinearGradient(390, 214, 390, 474);
+      bg.addColorStop(0, '#181028');
+      bg.addColorStop(1, '#090d1f');
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.strokeStyle = '#ff4d79';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ff6b8b';
+      ctx.font = `700 28px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillText('WEAVE SEVERED', 640, 272);
+
+      ctx.fillStyle = P.ivory;
+      ctx.font = `400 15px ${LS.CONFIG.FONTS.ui}`;
+      ctx.fillText(
+        `Level 0${lvl.number}: ${lvl.title} — tangled warp threads drained all attempts.`,
+        640,
+        318
+      );
+
+      ctx.fillStyle = P.mutedText;
+      ctx.font = `italic 14px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillText('Steer clear of pulsing crimson knots and bank off angled bumpers.', 640, 352);
+      ctx.restore();
+
+      this._drawDockButton(ctx, this.retryBtn, '#ff6b8b', true);
+      this._drawDockButton(ctx, this.failChaptersBtn, LS.CONFIG.PALETTE.antiqueGoldLight, false);
     }
 
     _roundRectPath(ctx, x, y, w, h, r) {
