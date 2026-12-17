@@ -29,11 +29,12 @@
       // Top Elemental Absorption Spectrum Bar
       this.spectrumBar = {
         x: 180,
-        y: 100,
+        y: 88,
         w: 920,
-        h: 38,
+        h: 34,
         slotPositions: [0.12, 0.31, 0.5, 0.69, 0.88]
       };
+      this.lockManager = new LS.ElementalLockManager();
 
       // Controllable Light Emitter (Bottom Center)
       this.emitter = {
@@ -64,7 +65,6 @@
       this.bands = [];
       this.sparks = [];
       this.rings = [];
-      this.matchedBands = new Set();
       this.levelCompleted = false;
 
       // Direct-path barrier feedback
@@ -135,15 +135,9 @@
       this.bands = [];
       this.sparks = [];
       this.rings = [];
-      this.matchedBands = new Set();
       this.levelCompleted = game.isLevelCompleted(lvl.number);
+      this.lockManager.loadForLevel(lvl, this.levelCompleted, this.spectrumBar);
       this.shieldFlash = 0;
-
-      if (this.levelCompleted) {
-        for (const bIdx of this._getRequiredBands(lvl)) {
-          this.matchedBands.add(bIdx);
-        }
-      }
 
       this.emitter.angle = -Math.PI * 0.5;
       this.emitter.cooldown = 0;
@@ -154,32 +148,20 @@
       this.shuttle.dragging = false;
       this.shuttle.pulse = 0;
 
-      const reqNames = this._getRequiredBands(lvl)
-        .map((i) => `${LS.CONFIG.SPECTRAL_BANDS[i].wavelengthNm}nm`)
+      const reqNames = this.lockManager.locks
+        .map((l) => `${l.band.element} ${l.band.wavelengthNm}nm`)
         .join(', ');
       this._setStatus(
         this.levelCompleted
           ? `Level ${lvl.number} woven! Experiment freely or advance to the next chapter.`
-          : `Rebound rays off angled bumper walls to unlock elemental locks (${reqNames}) — direct paths are shielded!`
+          : `Unlock via angled bumper rebounds: ${reqNames} (direct paths blocked).`
       );
-    }
-
-    _getRequiredBands(lvl) {
-      return Array.isArray(lvl.requiredBands) && lvl.requiredBands.length > 0
-        ? lvl.requiredBands
-        : [lvl.targetBandIndex];
     }
 
     getProgressRatio(game) {
       const lvl = game.getCurrentLevel();
       if (this.levelCompleted || game.isLevelCompleted(lvl.number)) return 1;
-      const req = this._getRequiredBands(lvl);
-      return Math.max(0, Math.min(1, this.matchedBands.size / req.length));
-    }
-
-    _getSlotX(bandIndex) {
-      const t = this.spectrumBar.slotPositions[bandIndex] ?? 0.5;
-      return this.spectrumBar.x + t * this.spectrumBar.w;
+      return this.lockManager.getProgressRatio();
     }
 
     _setStatus(text, duration = 6.0) {
@@ -381,8 +363,9 @@
         }
       }
 
-      // 7. Update Flying Light Bands & Effects
+      // 7. Update Flying Light Bands, Lock Animations & Effects
       this._updateBands(game, dt);
+      this.lockManager.update(dt);
       this._updateEffects(dt);
     }
 
@@ -626,66 +609,31 @@
 
     _handleSpectrumHit(game, bandObj) {
       const lvl = game.getCurrentLevel();
-      const required = this._getRequiredBands(lvl);
-      const emittedBand = LS.CONFIG.SPECTRAL_BANDS[bandObj.bandIndex];
+      const result = this.lockManager.evaluateRayHit(game, bandObj, this.spectrumBar);
 
-      // Prevent direct light paths from activating elemental locks!
-      if (bandObj.bumperBounces < 1) {
+      if (result.blockedDirect) {
         this.shieldFlash = 1;
-        this.shieldFlashX = Math.max(this.spectrumBar.x, Math.min(this.spectrumBar.x + this.spectrumBar.w, bandObj.x));
+        this.shieldFlashX = Math.max(
+          this.spectrumBar.x,
+          Math.min(this.spectrumBar.x + this.spectrumBar.w, bandObj.x)
+        );
         this._spawnCollisionEffects(bandObj.x, this.spectrumBar.y + this.spectrumBar.h + 4, '#ff6b8b', 14, true);
         game.audio.playShuttleClick();
-        this._setStatus(
-          'Direct path blocked! Elemental locks only open via indirect angled bumper rebounds.',
-          4.2
-        );
-        return;
       }
 
-      // Indirect rebound check against required elemental locks
-      for (const reqIdx of required) {
-        const slotX = this._getSlotX(reqIdx);
-        if (Math.abs(bandObj.x - slotX) <= 32) {
-          if (reqIdx === bandObj.bandIndex) {
-            const firstMatch = !this.matchedBands.has(reqIdx);
-            this.matchedBands.add(reqIdx);
-            this._spawnCollisionEffects(slotX, this.spectrumBar.y + 19, emittedBand.color, 26, true);
-            game.audio.playSpectralChime(reqIdx, 0.15);
-
-            if (firstMatch) {
-              const reboundBonus = Math.min(3, bandObj.bumperBounces - 1) * 50;
-              game.session.score += 200 + reboundBonus + (bandObj.refracted ? 50 : 0);
-              game._saveProgress();
-            }
-
-            const allMatched = required.every((idx) => this.matchedBands.has(idx));
-            if (allMatched && !this.levelCompleted) {
-              this.levelCompleted = true;
-              game.completeLevel(lvl.number);
-              this._setStatus(
-                `Level ${lvl.number}: ${lvl.title} Woven! Next chapter unlocked.`,
-                8.0
-              );
-            } else {
-              this._setStatus(
-                `Elemental Lock ${emittedBand.wavelengthNm}nm ignited via ${bandObj.bumperBounces}× angled rebound!`,
-                3.6
-              );
-            }
-            return;
-          }
-
-          const targetBand = LS.CONFIG.SPECTRAL_BANDS[reqIdx];
-          this._spawnCollisionEffects(bandObj.x, this.spectrumBar.y + 19, '#ff6b8b', 10, false);
-          this._setStatus(
-            `Wrong wavelength for ${targetBand.wavelengthNm} nm lock — attune to ${targetBand.name} (Key ${reqIdx + 1}).`,
-            3.6
-          );
-          return;
-        }
+      if (result.points > 0) {
+        game.session.score += result.points;
+        game._saveProgress();
       }
 
-      this._spawnCollisionEffects(bandObj.x, this.spectrumBar.y + 19, emittedBand.color, 8, false);
+      if (result.newlyCompleted && !this.levelCompleted) {
+        this.levelCompleted = true;
+        game.completeLevel(lvl.number);
+      }
+
+      if (result.statusText) {
+        this._setStatus(result.statusText, result.newlyCompleted ? 8.0 : 4.0);
+      }
     }
 
     _spawnCollisionEffects(x, y, color, count, withRing) {
@@ -859,10 +807,10 @@
       this._renderPlayfieldFrame(ctx);
 
       // 3. Top Absorption Spectrum Bar & Direct-Path Shield Barrier
-      this._renderAbsorptionSpectrum(ctx, lvl);
+      this._renderAbsorptionSpectrum(ctx);
 
       // 4. Matched Harmonic Threads
-      this._renderMatchedWeaveThreads(ctx, lvl);
+      this._renderMatchedWeaveThreads(ctx);
 
       // 5. Dotted Aim Preview Ray (highlighting direct vs indirect rebound paths)
       this._renderAimPreview(ctx, activeBand, game.session.activeBandIndex);
@@ -923,10 +871,9 @@
       ctx.restore();
     }
 
-    _renderAbsorptionSpectrum(ctx, lvl) {
+    _renderAbsorptionSpectrum(ctx) {
       const P = LS.CONFIG.PALETTE;
       const sb = this.spectrumBar;
-      const required = this._getRequiredBands(lvl);
 
       ctx.save();
       this._roundRectPath(ctx, sb.x - 10, sb.y - 8, sb.w + 20, sb.h + 16, 10);
@@ -979,58 +926,10 @@
         ctx.fill();
       }
 
-      // Render Elemental Locks / Absorption Line Indicators
-      for (const bandIdx of required) {
-        const band = LS.CONFIG.SPECTRAL_BANDS[bandIdx];
-        const sx = this._getSlotX(bandIdx);
-        const matched = this.matchedBands.has(bandIdx);
-
-        if (!matched) {
-          ctx.fillStyle = '#040814';
-          ctx.fillRect(sx - 9, sb.y - 2, 18, sb.h + 4);
-
-          ctx.strokeStyle = band.color;
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(sx - 10, sb.y - 3, 20, sb.h + 6);
-
-          ctx.fillStyle = P.antiqueGoldLight;
-          ctx.beginPath();
-          ctx.moveTo(sx, sb.y - 1);
-          ctx.lineTo(sx - 6, sb.y - 9);
-          ctx.lineTo(sx + 6, sb.y - 9);
-          ctx.closePath();
-          ctx.fill();
-        } else {
-          ctx.shadowColor = band.color;
-          ctx.shadowBlur = 16;
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(sx - 5, sb.y - 3, 10, sb.h + 6);
-          ctx.shadowBlur = 0;
-
-          ctx.strokeStyle = P.antiqueGoldLight;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(sx - 11, sb.y - 4, 22, sb.h + 8);
-        }
-
-        ctx.fillStyle = matched ? P.antiqueGoldLight : 'rgba(6, 11, 26, 0.92)';
-        this._roundRectPath(ctx, sx - 28, sb.y + sb.h + 10, 56, 18, 9);
-        ctx.fill();
-        ctx.strokeStyle = matched ? P.antiqueGoldLight : band.color;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = `700 10.5px ${LS.CONFIG.FONTS.mono}`;
-        ctx.fillStyle = matched ? '#081024' : band.color;
-        ctx.fillText(
-          matched ? `✓ ${band.wavelengthNm}` : `${band.wavelengthNm}nm`,
-          sx,
-          sb.y + sb.h + 19.5
-        );
-      }
-
       ctx.restore();
+
+      // Render reusable Elemental Locks, Absorption Line Signatures & Unlock Animations
+      this.lockManager.render(ctx, this.time);
     }
 
     _renderAngledBumpers(ctx) {
@@ -1091,21 +990,20 @@
       }
     }
 
-    _renderMatchedWeaveThreads(ctx, lvl) {
-      const required = this._getRequiredBands(lvl);
+    _renderMatchedWeaveThreads(ctx) {
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      for (const bandIdx of required) {
-        if (!this.matchedBands.has(bandIdx)) continue;
-        const band = LS.CONFIG.SPECTRAL_BANDS[bandIdx];
-        const sx = this._getSlotX(bandIdx);
-        const wave = Math.sin(this.time * 2.5 + bandIdx) * 4;
+      for (const lock of this.lockManager.locks) {
+        if (!lock.unlocked) continue;
+        const band = lock.band;
+        const sx = lock.x;
+        const wave = Math.sin(this.time * 2.5 + lock.bandIndex) * 4;
 
         ctx.strokeStyle = band.glow.replace('0.45', '0.32');
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(sx, this.spectrumBar.y + this.spectrumBar.h + 28);
-        ctx.quadraticCurveTo(sx + wave, 250, sx, this.shuttle.y);
+        ctx.moveTo(sx, lock.medallionY + 26);
+        ctx.quadraticCurveTo(sx + wave, 265, sx, this.shuttle.y);
         ctx.stroke();
       }
       ctx.restore();
@@ -1376,18 +1274,18 @@
       if (this.statusTimer > 0 && this.statusText) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.statusTimer * 1.5);
-        this._roundRectPath(ctx, 260, 174, 760, 30, 8);
-        ctx.fillStyle = 'rgba(8, 15, 36, 0.8)';
+        this._roundRectPath(ctx, 102, 580, 424, 44, 9);
+        ctx.fillStyle = 'rgba(8, 15, 36, 0.86)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(212, 175, 90, 0.38)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(212, 175, 90, 0.42)';
+        ctx.lineWidth = 1.1;
         ctx.stroke();
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = `400 12.5px ${LS.CONFIG.FONTS.ui}`;
+        ctx.font = `400 11.5px ${LS.CONFIG.FONTS.ui}`;
         ctx.fillStyle = P.ivory;
-        ctx.fillText(this.statusText, 640, 189.5);
+        this._drawWrappedStatusText(ctx, this.statusText, 314, 602, 398, 15);
         ctx.restore();
       }
 
@@ -1450,6 +1348,28 @@
       ctx.fillStyle = highlight || t > 0.2 ? '#ffffff' : P.ivory;
       ctx.fillText(btn.label, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5 + 0.5);
       ctx.restore();
+    }
+
+    _drawWrappedStatusText(ctx, text, cx, cy, maxWidth, lineHeight) {
+      const words = text.split(' ');
+      const lines = [];
+      let current = '';
+      for (const word of words) {
+        const next = current ? `${current} ${word}` : word;
+        if (ctx.measureText(next).width > maxWidth && current) {
+          lines.push(current);
+          current = word;
+          if (lines.length === 2) break;
+        } else {
+          current = next;
+        }
+      }
+      if (current && lines.length < 2) lines.push(current);
+
+      const startY = lines.length === 1 ? cy : cy - lineHeight * 0.5;
+      for (let i = 0; i < lines.length; i += 1) {
+        ctx.fillText(lines[i], cx, startY + i * lineHeight);
+      }
     }
 
     _roundRectPath(ctx, x, y, w, h, r) {

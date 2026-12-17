@@ -39,47 +39,62 @@
       {
         id: 'crimson',
         name: 'Ember Warp',
+        element: 'Ember',
+        symbol: 'flame',
         wavelengthNm: 650,
         color: '#ff5d7a',
         glow: 'rgba(255, 93, 122, 0.45)',
         freqHz: 261.63,
-        rune: 'I · Hearth'
+        rune: 'I · Hearth',
+        absorptionLines: [0.26, 0.52, 0.78]
       },
       {
         id: 'amber',
         name: 'Saffron Weft',
+        element: 'Solar',
+        symbol: 'sun',
         wavelengthNm: 590,
         color: '#ffbe55',
         glow: 'rgba(255, 190, 85, 0.45)',
         freqHz: 293.66,
-        rune: 'II · Spindle'
+        rune: 'II · Spindle',
+        absorptionLines: [0.3, 0.7]
       },
       {
         id: 'viridian',
         name: 'Moss Filament',
+        element: 'Verdant',
+        symbol: 'leaf',
         wavelengthNm: 530,
         color: '#5ce6a0',
         glow: 'rgba(92, 230, 160, 0.45)',
         freqHz: 329.63,
-        rune: 'III · Verdant'
+        rune: 'III · Verdant',
+        absorptionLines: [0.22, 0.5, 0.78]
       },
       {
         id: 'cerulean',
         name: 'Skyline Strand',
+        element: 'Tide',
+        symbol: 'wave',
         wavelengthNm: 480,
         color: '#59c3ff',
         glow: 'rgba(89, 195, 255, 0.45)',
         freqHz: 392.0,
-        rune: 'IV · Zenith'
+        rune: 'IV · Zenith',
+        absorptionLines: [0.34, 0.66]
       },
       {
         id: 'violet',
         name: 'Astral Silk',
+        element: 'Astral',
+        symbol: 'star',
         wavelengthNm: 415,
         color: '#b785ff',
         glow: 'rgba(183, 133, 255, 0.45)',
         freqHz: 440.0,
-        rune: 'V · Nebula'
+        rune: 'V · Nebula',
+        absorptionLines: [0.18, 0.42, 0.62, 0.84]
       }
     ]),
 
@@ -99,12 +114,13 @@
         icon: 'prism',
         targetBandIndex: 3, // Skyline Strand (480 nm)
         requiredBands: [3],
+        locks: [{ bandIndex: 3, requiredHits: 1 }],
         bumpers: [
           { cx: 345, cy: 430, length: 165, normalDeg: -22 },
           { cx: 935, cy: 430, length: 165, normalDeg: -158 },
           { cx: 1005, cy: 255, length: 140, normalDeg: -140 }
         ],
-        description: 'Rebound dusk rays off an angled bumper wall to awaken the first elemental lock.'
+        description: 'Rebound dusk rays off an angled bumper wall to awaken the Tide elemental lock.'
       },
       {
         number: 2,
@@ -115,13 +131,17 @@
         icon: 'crystal',
         targetBandIndex: 1, // Saffron Weft (590 nm)
         requiredBands: [1, 3],
+        locks: [
+          { bandIndex: 1, requiredHits: 1 },
+          { bandIndex: 3, requiredHits: 1 }
+        ],
         bumpers: [
           { cx: 335, cy: 445, length: 165, normalDeg: -23 },
           { cx: 945, cy: 445, length: 165, normalDeg: -157 },
           { cx: 230, cy: 265, length: 145, normalDeg: -40 },
           { cx: 1050, cy: 265, length: 145, normalDeg: -140 }
         ],
-        description: 'Bank refracted amber and skyline rays off twin angled crystal walls.'
+        description: 'Bank Solar and Tide rays off twin angled crystal walls to unlock both seals.'
       },
       {
         number: 3,
@@ -132,13 +152,17 @@
         icon: 'warp',
         targetBandIndex: 2, // Moss Filament (530 nm)
         requiredBands: [2, 4],
+        locks: [
+          { bandIndex: 2, requiredHits: 1 },
+          { bandIndex: 4, requiredHits: 2 }
+        ],
         bumpers: [
           { cx: 340, cy: 448, length: 165, normalDeg: -13 },
           { cx: 965, cy: 448, length: 165, normalDeg: -156 },
           { cx: 220, cy: 268, length: 150, normalDeg: -32 },
           { cx: 1040, cy: 268, length: 150, normalDeg: -155 }
         ],
-        description: 'Bounce moss and astral bands around the central warp to unlock sealed threads.'
+        description: 'Charge the Verdant lock and double-weave the reinforced Astral lock.'
       },
       {
         number: 4,
@@ -149,6 +173,11 @@
         icon: 'elements',
         targetBandIndex: 0, // Ember Warp (650 nm)
         requiredBands: [0, 1, 2],
+        locks: [
+          { bandIndex: 0, requiredHits: 2 },
+          { bandIndex: 1, requiredHits: 1 },
+          { bandIndex: 2, requiredHits: 1 }
+        ],
         bumpers: [
           { cx: 360, cy: 452, length: 165, normalDeg: -22 },
           { cx: 920, cy: 452, length: 165, normalDeg: -169 },
@@ -156,7 +185,7 @@
           { cx: 1035, cy: 270, length: 145, normalDeg: -152 },
           { cx: 780, cy: 248, length: 130, normalDeg: -145 }
         ],
-        description: 'Carom ember, saffron, and moss rays off angled bumpers to align all three locks.'
+        description: 'Harmonize Ember (2×), Solar, and Verdant locks through angled rebounds.'
       },
       {
         number: 5,
@@ -167,6 +196,12 @@
         icon: 'spectroscope',
         targetBandIndex: 4, // Astral Silk (415 nm)
         requiredBands: [0, 2, 3, 4],
+        locks: [
+          { bandIndex: 0, requiredHits: 2 },
+          { bandIndex: 2, requiredHits: 1 },
+          { bandIndex: 3, requiredHits: 1 },
+          { bandIndex: 4, requiredHits: 2 }
+        ],
         bumpers: [
           { cx: 340, cy: 452, length: 160, normalDeg: -14 },
           { cx: 935, cy: 448, length: 160, normalDeg: -162 },
@@ -175,7 +210,7 @@
           { cx: 485, cy: 238, length: 130, normalDeg: -148 },
           { cx: 795, cy: 238, length: 130, normalDeg: -32 }
         ],
-        description: 'Master multi-angle rebounds across six crystal bumper walls to weave the grand seal.'
+        description: 'Unlock all four elemental seals across six crystal walls to weave the grand tapestry.'
       }
     ])
   });

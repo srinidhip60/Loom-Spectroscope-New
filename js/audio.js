@@ -300,6 +300,131 @@
       osc.start(now);
       osc.stop(now + 0.1);
     }
+
+    /**
+     * Play a rising crystalline chime when a lock absorbs a matching ray.
+     */
+    playLockMatch(bandIndex, progressRatio = 0.5) {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      const band = bands[((bandIndex % bands.length) + bands.length) % bands.length];
+      const now = ctx.currentTime;
+      const pitchBoost = 1 + progressRatio * 0.25;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(band.freqHz * pitchBoost, now);
+      osc.frequency.exponentialRampToValueAtTime(band.freqHz * pitchBoost * 1.5, now + 0.18);
+
+      const vol = this._effectiveSfxGain(0.14);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.6);
+    }
+
+    /**
+     * Play a luminous 3-note triad arpeggio when an elemental lock unlocks.
+     */
+    playLockUnlock(bandIndex) {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      const band = bands[((bandIndex % bands.length) + bands.length) % bands.length];
+      const now = ctx.currentTime;
+      const ratios = [1, 1.25, 1.5];
+
+      ratios.forEach((ratio, idx) => {
+        const start = now + idx * 0.075;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = idx === 2 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(band.freqHz * ratio, start);
+
+        const vol = this._effectiveSfxGain(0.12);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(vol, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.7);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.75);
+      });
+    }
+
+    /**
+     * Play a warm celebratory chord when all elemental locks in a level unlock.
+     */
+    playChapterComplete() {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const notes = [261.63, 329.63, 392.0, 523.25];
+      notes.forEach((freq, idx) => {
+        const start = now + idx * 0.065;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+
+        const vol = this._effectiveSfxGain(0.11);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(vol, start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.15);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 1.2);
+      });
+    }
+
+    /**
+     * Play a low muted dissonance when a ray hits the wrong elemental lock.
+     */
+    playMismatch() {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(98, now + 0.18);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(420, now);
+
+      const vol = this._effectiveSfxGain(0.08);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    }
   }
 
   LS.AudioEngine = AudioEngine;
