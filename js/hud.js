@@ -30,7 +30,8 @@
      * @returns {{ consumed: boolean, hovered: boolean }}
      */
     update(game, dt, options = {}) {
-      const allowCycleBand = options.allowCycleBand !== false;
+      const interactive = options.interactive !== false;
+      const allowCycleBand = interactive && options.allowCycleBand !== false;
       const targetProgress = game.getLevelProgressRatio();
       this.displayProgress += (targetProgress - this.displayProgress) * Math.min(1, dt * 8);
 
@@ -38,24 +39,30 @@
       const hoverLevel =
         allowCycleBand &&
         input.isPointerInRect(this.levelRect.x, this.levelRect.y, this.levelRect.w, this.levelRect.h);
-      const hoverChapters = input.isPointerInRect(
-        this.chaptersBtn.x,
-        this.chaptersBtn.y,
-        this.chaptersBtn.w,
-        this.chaptersBtn.h
-      );
-      const hoverSettings = input.isPointerInRect(
-        this.settingsBtn.x,
-        this.settingsBtn.y,
-        this.settingsBtn.w,
-        this.settingsBtn.h
-      );
-      const hoverPause = input.isPointerInRect(
-        this.pauseBtn.x,
-        this.pauseBtn.y,
-        this.pauseBtn.w,
-        this.pauseBtn.h
-      );
+      const hoverChapters =
+        interactive &&
+        input.isPointerInRect(
+          this.chaptersBtn.x,
+          this.chaptersBtn.y,
+          this.chaptersBtn.w,
+          this.chaptersBtn.h
+        );
+      const hoverSettings =
+        interactive &&
+        input.isPointerInRect(
+          this.settingsBtn.x,
+          this.settingsBtn.y,
+          this.settingsBtn.w,
+          this.settingsBtn.h
+        );
+      const hoverPause =
+        interactive &&
+        input.isPointerInRect(
+          this.pauseBtn.x,
+          this.pauseBtn.y,
+          this.pauseBtn.w,
+          this.pauseBtn.h
+        );
 
       this.levelRect.hoverT += ((hoverLevel ? 1 : 0) - this.levelRect.hoverT) * Math.min(1, dt * 10);
       this.chaptersBtn.hoverT += ((hoverChapters ? 1 : 0) - this.chaptersBtn.hoverT) * Math.min(1, dt * 10);

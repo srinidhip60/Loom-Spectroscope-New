@@ -247,7 +247,10 @@
      State 3: Main Weaving Loft Exploration Hub
      ------------------------------------------------------------------------ */
   class LoftState {
-    enter(game) {
+    enter(game, params = {}) {
+      if (params && params.resume) {
+        return;
+      }
       this.hoveredHotspot = null;
 
       const lvl = game.getCurrentLevel();
@@ -408,7 +411,10 @@
      State 4: Interactive Shuttle-Weft Spectroscope Gameplay
      ------------------------------------------------------------------------ */
   class SpectroscopeState {
-    enter(game) {
+    enter(game, params = {}) {
+      if (params && params.resume) {
+        return;
+      }
       game.spectroscopeSystem.enter(game);
     }
 
@@ -426,8 +432,8 @@
      State 5: Pause Modal State
      ------------------------------------------------------------------------ */
   class PauseState {
-    enter(game, params) {
-      this.returnTo = params.returnTo || 'loft';
+    enter(game, params = {}) {
+      this.returnTo = (params && params.returnTo) || this.returnTo || 'loft';
       const hasReplay = this.returnTo === 'spectroscope';
       const startY = hasReplay ? 226 : 242;
       const step = 48;
@@ -452,7 +458,7 @@
       const input = game.input;
       if (input.wasKeyPressed('Escape') || input.wasKeyPressed('KeyP')) {
         game.audio.playShuttleClick();
-        game.states.change(this.returnTo);
+        game.states.change(this.returnTo, { resume: true });
         return;
       }
       if (this.replayBtn && input.wasKeyPressed('KeyR')) {
@@ -512,7 +518,7 @@
       if (input.pointer.justPressed) {
         if (this.hoveredResume) {
           game.audio.playShuttleClick();
-          game.states.change(this.returnTo);
+          game.states.change(this.returnTo, { resume: true });
         } else if (this.hoveredReplay) {
           game.startLevel(game.getCurrentLevel().number);
         } else if (this.hoveredChapters) {
@@ -533,9 +539,13 @@
 
     render(game, ctx) {
       const activeBand = LS.CONFIG.SPECTRAL_BANDS[game.session.activeBandIndex];
-      game.loft.render(ctx, game.session.activeBandIndex, null);
+      if (this.returnTo === 'spectroscope') {
+        game.spectroscopeSystem.render(game, ctx);
+      } else {
+        game.loft.render(ctx, game.session.activeBandIndex, null);
+      }
 
-      ctx.fillStyle = 'rgba(8, 6, 18, 0.72)';
+      ctx.fillStyle = 'rgba(8, 6, 18, 0.78)';
       ctx.fillRect(0, 0, LS.CONFIG.VIRTUAL_WIDTH, LS.CONFIG.VIRTUAL_HEIGHT);
 
       const hasReplay = Boolean(this.replayBtn);
@@ -545,14 +555,14 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
       ctx.font = `700 30px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('LOFT PAUSED', 640, hasReplay ? 188 : 204);
+      ctx.fillText(hasReplay ? 'GAME PAUSED' : 'LOFT PAUSED', 640, hasReplay ? 188 : 204);
 
       ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
       ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Shortcuts: [O] Settings · [M] Sound · [B] Music · [F] Fullscreen', 640, hasReplay ? 558 : 532);
+      ctx.fillText('Shortcuts: [Esc / P] Resume · [O] Settings · [M] Sound · [F] Fullscreen', 640, hasReplay ? 558 : 532);
       ctx.restore();
 
-      drawButton(ctx, this.resumeBtn, 'Resume Exploration', this.hoveredResume, activeBand.color);
+      drawButton(ctx, this.resumeBtn, hasReplay ? 'Resume Game [P]' : 'Resume Exploration', this.hoveredResume, activeBand.color);
       if (this.replayBtn) {
         drawButton(ctx, this.replayBtn, 'Replay Current Level [R]', this.hoveredReplay, LS.CONFIG.PALETTE.antiqueGoldLight);
       }

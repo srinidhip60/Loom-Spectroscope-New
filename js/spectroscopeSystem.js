@@ -88,17 +88,31 @@
       this.showVictory = false;
       this.victoryAnim = 0;
 
+      for (const modalBtn of [
+        this.retryBtn,
+        this.failChaptersBtn,
+        this.failMenuBtn,
+        this.victoryReplayBtn,
+        this.victoryNextBtn,
+        this.victoryChaptersBtn,
+        this.victoryMenuBtn
+      ]) {
+        modalBtn.hoverT = 0;
+      }
+
       this.statusText = '';
       this.statusTimer = 0;
 
-      // Out-of-Attempts Modal Buttons
-      this.retryBtn = { id: 'retry', label: 'Retry Level [R]', x: 454, y: 398, w: 176, h: 44, hoverT: 0 };
-      this.failChaptersBtn = { id: 'chapters', label: 'Chapters', x: 650, y: 398, w: 176, h: 44, hoverT: 0 };
+      // Out-of-Attempts (Level Failure) Modal Buttons
+      this.retryBtn = { id: 'retry', label: 'Restart Level [R]', x: 368, y: 406, w: 184, h: 44, hoverT: 0 };
+      this.failChaptersBtn = { id: 'chapters', label: 'Chapters', x: 566, y: 406, w: 148, h: 44, hoverT: 0 };
+      this.failMenuBtn = { id: 'menu', label: 'Main Menu', x: 728, y: 406, w: 184, h: 44, hoverT: 0 };
 
       // Level Victory Screen Buttons
-      this.victoryNextBtn = { id: 'vnext', label: 'Next Level →', x: 520, y: 498, w: 240, h: 46, hoverT: 0 };
-      this.victoryReplayBtn = { id: 'vreplay', label: 'Replay [R]', x: 356, y: 500, w: 148, h: 42, hoverT: 0 };
-      this.victoryChaptersBtn = { id: 'vchapters', label: 'Chapters', x: 776, y: 500, w: 148, h: 42, hoverT: 0 };
+      this.victoryReplayBtn = { id: 'vreplay', label: 'Restart [R]', x: 350, y: 498, w: 124, h: 44, hoverT: 0 };
+      this.victoryNextBtn = { id: 'vnext', label: 'Next Level →', x: 484, y: 496, w: 186, h: 46, hoverT: 0 };
+      this.victoryChaptersBtn = { id: 'vchapters', label: 'Chapters', x: 680, y: 498, w: 118, h: 44, hoverT: 0 };
+      this.victoryMenuBtn = { id: 'vmenu', label: 'Main Menu', x: 808, y: 498, w: 122, h: 44, hoverT: 0 };
 
       // Bottom Control Dock Rects
       this.loftBtn = { id: 'loft', label: '← Weaving Loft [L]', x: 24, y: 656, w: 182, h: 42, hoverT: 0 };
@@ -175,6 +189,18 @@
       this.victoryDelay = -1;
       this.showVictory = false;
       this.victoryAnim = 0;
+
+      for (const modalBtn of [
+        this.retryBtn,
+        this.failChaptersBtn,
+        this.failMenuBtn,
+        this.victoryReplayBtn,
+        this.victoryNextBtn,
+        this.victoryChaptersBtn,
+        this.victoryMenuBtn
+      ]) {
+        modalBtn.hoverT = 0;
+      }
 
       this.emitter.angle = -Math.PI * 0.5;
       this.emitter.cooldown = 0;
@@ -275,23 +301,18 @@
       }
 
       const input = game.input;
+      const isFinishedOrModal = this.showVictory || this.outOfAttempts || this.levelCompleted;
 
-      // 1. Reusable HUD Update
+      // 1. Reusable HUD Update (disabled once chapter finishes or modal is open)
       const hudResult = game.hud.update(game, dt, {
-        allowCycleBand: !this.outOfAttempts,
+        interactive: !isFinishedOrModal,
+        allowCycleBand: !isFinishedOrModal,
         onCycleBand: (idx) => {
           const b = LS.CONFIG.SPECTRAL_BANDS[idx];
           this._setStatus(`Emitter tuned to ${b.name} (${b.wavelengthNm} nm).`, 3.2);
         }
       });
       if (hudResult.consumed) return;
-
-      // Retry shortcut [R]
-      if (input.wasKeyPressed('KeyR')) {
-        game.audio.playShuttleClick();
-        game.startLevel(game.getCurrentLevel().number);
-        return;
-      }
 
       // Elemental Resonance & Grand Spectroscope finale animation timers
       if (this.resonanceFinale > 0) {
@@ -301,7 +322,7 @@
         this.grandFinale = Math.max(0, this.grandFinale - dt);
       }
 
-      // Victory countdown after unlocking final elemental lock
+      // Victory countdown after unlocking final elemental lock (gameplay controls locked)
       if (this.victoryDelay > 0) {
         this.victoryDelay -= dt;
         if (this.victoryDelay <= 0) {
@@ -324,7 +345,7 @@
           ? `Next: Level 0${lvl.number + 1} →`
           : isGrandChapter
             ? 'Grand Ending →'
-            : 'All Chapters Woven';
+            : 'Chapters →';
 
         const hNext = input.isPointerInRect(
           this.victoryNextBtn.x,
@@ -344,13 +365,25 @@
           this.victoryChaptersBtn.w,
           this.victoryChaptersBtn.h
         );
+        const hMenu = input.isPointerInRect(
+          this.victoryMenuBtn.x,
+          this.victoryMenuBtn.y,
+          this.victoryMenuBtn.w,
+          this.victoryMenuBtn.h
+        );
 
         this.victoryNextBtn.hoverT += ((hNext ? 1 : 0) - this.victoryNextBtn.hoverT) * Math.min(1, dt * 10);
         this.victoryReplayBtn.hoverT += ((hReplay ? 1 : 0) - this.victoryReplayBtn.hoverT) * Math.min(1, dt * 10);
         this.victoryChaptersBtn.hoverT += ((hChap ? 1 : 0) - this.victoryChaptersBtn.hoverT) * Math.min(1, dt * 10);
+        this.victoryMenuBtn.hoverT += ((hMenu ? 1 : 0) - this.victoryMenuBtn.hoverT) * Math.min(1, dt * 10);
 
-        game.setCursor(hudResult.hovered || hNext || hReplay || hChap ? 'pointer' : 'default');
+        game.setCursor(hNext || hReplay || hChap || hMenu ? 'pointer' : 'default');
 
+        if (input.wasKeyPressed('KeyR')) {
+          game.audio.playShuttleClick();
+          game.startLevel(lvl.number);
+          return;
+        }
         if (input.wasKeyPressed('Enter') || input.wasKeyPressed('Space')) {
           if (hasNext) game.startLevel(lvl.number + 1);
           else if (isGrandChapter) game.states.change('ending');
@@ -373,12 +406,24 @@
           } else if (hChap) {
             game.audio.playShuttleClick();
             game.states.change('levelSelect');
+          } else if (hMenu) {
+            game.audio.playShuttleClick();
+            game.states.change('title');
           }
         }
         return;
       }
 
-      // If out of attempts, handle Retry / Chapters modal only
+      // Lock player controls while finale animation plays before Victory screen
+      if (this.levelCompleted) {
+        this.warpManager.update(dt * 0.35);
+        this.lockManager.update(dt);
+        this._updateEffects(dt);
+        game.setCursor('default');
+        return;
+      }
+
+      // If out of attempts (Level Failure), handle Restart / Chapters / Main Menu modal only
       if (this.outOfAttempts) {
         this.warpManager.update(dt);
         this.lockManager.update(dt);
@@ -396,13 +441,22 @@
           this.failChaptersBtn.w,
           this.failChaptersBtn.h
         );
+        const hoverFailMenu = input.isPointerInRect(
+          this.failMenuBtn.x,
+          this.failMenuBtn.y,
+          this.failMenuBtn.w,
+          this.failMenuBtn.h
+        );
         this.retryBtn.hoverT += ((hoverRetry ? 1 : 0) - this.retryBtn.hoverT) * Math.min(1, dt * 10);
         this.failChaptersBtn.hoverT +=
           ((hoverFailChapters ? 1 : 0) - this.failChaptersBtn.hoverT) * Math.min(1, dt * 10);
+        this.failMenuBtn.hoverT +=
+          ((hoverFailMenu ? 1 : 0) - this.failMenuBtn.hoverT) * Math.min(1, dt * 10);
 
-        game.setCursor(hudResult.hovered || hoverRetry || hoverFailChapters ? 'pointer' : 'default');
+        game.setCursor(hoverRetry || hoverFailChapters || hoverFailMenu ? 'pointer' : 'default');
 
-        if (input.wasKeyPressed('Enter') || input.wasKeyPressed('Space')) {
+        if (input.wasKeyPressed('KeyR') || input.wasKeyPressed('Enter') || input.wasKeyPressed('Space')) {
+          game.audio.playShuttleClick();
           game.startLevel(game.getCurrentLevel().number);
           return;
         }
@@ -416,8 +470,18 @@
           } else if (hoverFailChapters) {
             game.audio.playShuttleClick();
             game.states.change('levelSelect');
+          } else if (hoverFailMenu) {
+            game.audio.playShuttleClick();
+            game.states.change('title');
           }
         }
+        return;
+      }
+
+      // Active Gameplay Instant Restart shortcut [R]
+      if (input.wasKeyPressed('KeyR')) {
+        game.audio.playShuttleClick();
+        game.startLevel(game.getCurrentLevel().number);
         return;
       }
 
@@ -2737,6 +2801,7 @@
       this._drawDockButton(ctx, this.victoryReplayBtn, P.antiqueGold, false);
       this._drawDockButton(ctx, this.victoryNextBtn, P.antiqueGoldLight, true);
       this._drawDockButton(ctx, this.victoryChaptersBtn, P.antiqueGold, false);
+      this._drawDockButton(ctx, this.victoryMenuBtn, P.antiqueGold, false);
     }
 
     _drawVictoryStar(ctx, cx, cy, r, lit, P) {
@@ -2780,12 +2845,12 @@
     _renderOutOfAttemptsOverlay(ctx, lvl) {
       const P = LS.CONFIG.PALETTE;
       ctx.save();
-      ctx.fillStyle = 'rgba(5, 8, 18, 0.78)';
+      ctx.fillStyle = 'rgba(5, 8, 18, 0.8)';
       ctx.fillRect(0, 0, this.width, this.height);
 
-      this._roundRectPath(ctx, 390, 214, 500, 260, 16);
-      const bg = ctx.createLinearGradient(390, 214, 390, 474);
-      bg.addColorStop(0, '#181028');
+      this._roundRectPath(ctx, 340, 204, 600, 274, 16);
+      const bg = ctx.createLinearGradient(340, 204, 340, 478);
+      bg.addColorStop(0, '#1c112c');
       bg.addColorStop(1, '#090d1f');
       ctx.fillStyle = bg;
       ctx.fill();
@@ -2796,23 +2861,24 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ff6b8b';
       ctx.font = `700 28px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('WEAVE SEVERED', 640, 272);
+      ctx.fillText('LEVEL FAILED · WEAVE SEVERED', 640, 266);
 
       ctx.fillStyle = P.ivory;
       ctx.font = `400 15px ${LS.CONFIG.FONTS.ui}`;
       ctx.fillText(
-        `Level 0${lvl.number}: ${lvl.title} — tangled warp threads drained all attempts.`,
+        `Level 0${lvl.number}: ${lvl.title} — Tangled warp threads exhausted all attempts.`,
         640,
-        318
+        314
       );
 
       ctx.fillStyle = P.mutedText;
       ctx.font = `italic 14px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('Steer clear of pulsing crimson knots and bank off angled bumpers.', 640, 352);
+      ctx.fillText('Restart immediately with [R], pick another chapter, or return to the Main Menu.', 640, 350);
       ctx.restore();
 
       this._drawDockButton(ctx, this.retryBtn, '#ff6b8b', true);
       this._drawDockButton(ctx, this.failChaptersBtn, LS.CONFIG.PALETTE.antiqueGoldLight, false);
+      this._drawDockButton(ctx, this.failMenuBtn, LS.CONFIG.PALETTE.antiqueGold, false);
     }
 
     _roundRectPath(ctx, x, y, w, h, r) {
