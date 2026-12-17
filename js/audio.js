@@ -467,6 +467,79 @@
       osc1.stop(now + 0.34);
       osc2.stop(now + 0.34);
     }
+
+    /**
+     * Harmonic multi-tone swell for Elemental Resonance (Level 4).
+     */
+    playComboResonance() {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      const now = ctx.currentTime;
+      const vol = this._effectiveSfxGain(0.08);
+      for (let i = 0; i < bands.length; i += 1) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = now + i * 0.08;
+        osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(bands[i].freqHz, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(vol, start + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.15);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 1.2);
+      }
+    }
+
+    /**
+     * Ascending 5-band crystal arpeggio + grand celestial chord for Level 5 Finale.
+     */
+    playGrandFinale() {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      const now = ctx.currentTime;
+      const vol = this._effectiveSfxGain(0.09);
+
+      // Rising 5-wavelength chimes
+      for (let i = 0; i < bands.length; i += 1) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = now + i * 0.14;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(bands[i].freqHz, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(vol, start + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.55);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 1.6);
+      }
+
+      // Warm sustained octave crown chord after Stage 1 -> Stage 2 boom
+      const chordFreqs = [261.63, 392.0, 523.25, 659.25, 783.99];
+      for (const f of chordFreqs) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = now + 1.15;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(vol * 0.72, start + 0.18);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 2.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 2.35);
+      }
+    }
   }
 
   LS.AudioEngine = AudioEngine;

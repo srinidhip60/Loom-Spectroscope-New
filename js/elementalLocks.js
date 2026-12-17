@@ -231,7 +231,7 @@
               lock.x,
               lock.medallionY + 34,
               isCombo
-                ? `+${emittedBand.wavelengthNm} · NEXT ${missingBand.wavelengthNm}`
+                ? `+${emittedBand.wavelengthNm} (${lock.hits}/${lock.requiredHits}) · NEXT ${missingBand.wavelengthNm}`
                 : `${lock.band.element.toUpperCase()} ${lock.hits}/${lock.requiredHits} (+${points})`,
               emittedBand.color
             );
@@ -241,7 +241,7 @@
               handled: true,
               blockedDirect: false,
               statusText: isCombo
-                ? `${emittedBand.element} (${emittedBand.wavelengthNm}nm) bound! Now strike with ${missingBand.element} (${missingBand.wavelengthNm}nm, Key ${missingIdx + 1}).`
+                ? `${emittedBand.element} (${emittedBand.wavelengthNm}nm) bound (${lock.hits}/${lock.requiredHits})! Next match ${missingBand.element} (${missingBand.wavelengthNm}nm, Key ${missingIdx + 1}).`
                 : `${lock.band.element} Lock charged (${lock.hits}/${lock.requiredHits}) — strike once more with ${lock.band.wavelengthNm} nm!`,
               newlyCompleted: false,
               points
@@ -432,19 +432,22 @@
 
       // Unique Fraunhofer absorption line barcode pattern for this element / combination
       if (lock.comboBands) {
-        const halfW = slotW * 0.5;
+        const subW = slotW / lock.comboBands.length;
         for (let c = 0; c < lock.comboBands.length; c += 1) {
           const cIdx = lock.comboBands[c];
           const cBand = LS.CONFIG.SPECTRAL_BANDS[cIdx];
           const cMatched = lock.matchedCombo.has(cIdx);
-          const subX = sx + c * halfW;
+          const subX = sx + c * subW;
 
           ctx.fillStyle = cMatched ? cBand.glow.replace('0.45', '0.35') : 'rgba(4, 7, 18, 0.5)';
-          ctx.fillRect(subX, sy, halfW, sh);
+          ctx.fillRect(subX, sy, subW, sh);
 
           const cLines = cBand.absorptionLines || [0.35, 0.65];
-          for (let i = 0; i < Math.min(2, cLines.length); i += 1) {
-            const lx = subX + ((i + 0.6) / 2.2) * halfW;
+          const lineCount = lock.comboBands.length >= 3 ? 1 : Math.min(2, cLines.length);
+          for (let i = 0; i < lineCount; i += 1) {
+            const lx = lock.comboBands.length >= 3
+              ? subX + subW * 0.5
+              : subX + ((i + 0.6) / 2.2) * subW;
             if (cMatched) {
               ctx.fillStyle = '#ffffff';
               ctx.fillRect(lx - 1.5, sy - 1, 3, sh + 2);
@@ -452,6 +455,10 @@
               ctx.fillStyle = '#02050e';
               ctx.fillRect(lx - 1.8, sy - 1, 3.6, sh + 2);
             }
+          }
+          if (c > 0) {
+            ctx.fillStyle = 'rgba(212, 175, 90, 0.35)';
+            ctx.fillRect(subX - 0.5, sy, 1, sh);
           }
         }
       } else {
@@ -572,14 +579,16 @@
       const tagText = lock.unlocked
         ? `✓ ${band.wavelengthNm}`
         : lock.comboBands
-          ? lock.comboBands.map((idx) => LS.CONFIG.SPECTRAL_BANDS[idx].wavelengthNm).join('+')
+          ? lock.comboBands.length >= 3
+            ? `${lock.minRebounds}×·${lock.comboBands.map((idx) => idx + 1).join('+')}`
+            : lock.comboBands.map((idx) => LS.CONFIG.SPECTRAL_BANDS[idx].wavelengthNm).join('+')
           : lock.minRebounds >= 2
             ? `${lock.minRebounds}× · ${band.wavelengthNm}`
             : lock.requiredHits > 1
               ? `${band.wavelengthNm} · ${lock.hits}/${lock.requiredHits}`
               : `${band.wavelengthNm}nm`;
 
-      const pillW = lock.comboBands && !lock.unlocked ? 76 : 62;
+      const pillW = lock.comboBands && !lock.unlocked ? (lock.comboBands.length >= 3 ? 86 : 76) : 62;
       ctx.fillStyle = lock.unlocked ? P.antiqueGoldLight : 'rgba(5, 10, 24, 0.92)';
       this._roundRectPath(ctx, -pillW * 0.5, r + 5, pillW, 17, 8.5);
       ctx.fill();

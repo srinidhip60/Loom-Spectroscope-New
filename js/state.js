@@ -498,6 +498,24 @@
     }
   }
 
+  /* ------------------------------------------------------------------------
+     State 6: Grand Tapestry Epilogue / Special Ending Sequence
+     ------------------------------------------------------------------------ */
+  class EndingState {
+    enter(game) {
+      game.grandEnding.enter(game);
+      game.setCursor('default');
+    }
+
+    update(game, dt) {
+      game.grandEnding.update(game, dt);
+    }
+
+    render(game, ctx) {
+      game.grandEnding.render(game, ctx);
+    }
+  }
+
   LS.StateManager = StateManager;
   LS.STATES = {
     BootState,
@@ -506,6 +524,7 @@
     HowToPlayState,
     LoftState,
     SpectroscopeState,
-    PauseState
+    PauseState,
+    EndingState
   };
 })(window.LoomSpectroscope = window.LoomSpectroscope || {});

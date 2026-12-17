@@ -713,9 +713,11 @@
       // 1. Blit pre-baked loft architecture
       ctx.drawImage(this._staticCanvas, 0, 0);
 
-      // Optional Crystal-themed Loft Atmosphere (Level 2+)
+      // Optional Crystal or Grand-themed Loft Atmosphere (Levels 2 & 5)
       if (theme === 'crystal') {
         this._renderCrystalLoftAtmosphere(ctx);
+      } else if (theme === 'grand') {
+        this._renderGrandLoftAtmosphere(ctx);
       }
 
       // 2. Twinkling skylight stars
@@ -744,6 +746,35 @@
           this._renderHotspotHighlight(ctx, spot, activeBand);
         }
       }
+    }
+
+    _renderGrandLoftAtmosphere(ctx) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // Celestial observatory sapphire & imperial gold radiance
+      const wash = ctx.createRadialGradient(640, 260, 40, 640, 320, 680);
+      wash.addColorStop(0, 'rgba(246, 223, 157, 0.18)');
+      wash.addColorStop(0.45, 'rgba(104, 184, 255, 0.12)');
+      wash.addColorStop(1, 'rgba(28, 18, 64, 0.05)');
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      // Symmetrical gilded prism shafts descending from the skylight zenith
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      for (let i = 0; i < bands.length; i += 1) {
+        const offset = (i - 2) * 145;
+        ctx.fillStyle = bands[i].color;
+        ctx.globalAlpha = 0.055 + 0.02 * Math.sin(this.time * 1.4 + i);
+        ctx.beginPath();
+        ctx.moveTo(640 + offset * 0.25, 0);
+        ctx.lineTo(640 + offset * 0.25 + 34, 0);
+        ctx.lineTo(640 + offset * 1.15 + 70, 680);
+        ctx.lineTo(640 + offset * 1.15 - 40, 680);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     _renderSkylightStars(ctx) {

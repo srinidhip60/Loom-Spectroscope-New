@@ -53,6 +53,7 @@
       this.settingsPanel = new LS.SettingsPanel(this.virtualWidth, this.virtualHeight);
       this.hud = new LS.GameHUD(this.virtualWidth);
       this.spectroscopeSystem = new LS.SpectroscopeSystem(this.virtualWidth, this.virtualHeight);
+      this.grandEnding = new LS.GrandEndingView(this.virtualWidth, this.virtualHeight);
       this.loft = new LS.LoftBackground(this.virtualWidth, this.virtualHeight);
 
       this.showTelemetry = false;
@@ -67,6 +68,7 @@
       this.states.register('loft', new LS.STATES.LoftState());
       this.states.register('spectroscope', new LS.STATES.SpectroscopeState());
       this.states.register('pause', new LS.STATES.PauseState());
+      this.states.register('ending', new LS.STATES.EndingState());
 
       this.metrics = {
         fps: 60,
@@ -354,9 +356,19 @@
       const completionBonus = baseBonus + attemptsBonus + efficiencyBonus;
       const totalLevelScore = resonancePoints + completionBonus;
 
-      // 3 stars: full attempts left & <= 6 shots; 2 stars: >= half attempts left; else 1 star
+      const lvl = LS.CONFIG.LEVELS.find((l) => l.number === levelNumber);
+      const minRequiredShots =
+        lvl && Array.isArray(lvl.locks)
+          ? lvl.locks.reduce(
+              (sum, lk) => sum + (Array.isArray(lk.comboBands) ? lk.comboBands.length : Math.max(1, lk.requiredHits || 1)),
+              0
+            )
+          : 6;
+      const threeStarShotCap = Math.max(6, minRequiredShots + 1);
+
+      // 3 stars: full attempts left & within par shots; 2 stars: >= half attempts left; else 1 star
       const stars =
-        remAtt === maxAtt && this.session.levelAttempts <= 6
+        remAtt === maxAtt && this.session.levelAttempts <= threeStarShotCap
           ? 3
           : remAtt >= Math.ceil(maxAtt * 0.5)
             ? 2

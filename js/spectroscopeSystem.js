@@ -68,13 +68,15 @@
       this.rings = [];
       this.levelCompleted = false;
 
-      // Direct-path, hazard failure, resonance finale & victory feedback
+      // Direct-path, hazard failure, resonance & grand finale, victory feedback
       this.shieldFlash = 0;
       this.shieldFlashX = 640;
       this.failureFlash = 0;
       this.outOfAttempts = false;
       this.resonanceFinale = 0;
       this.resonanceFinaleDuration = 1.9;
+      this.grandFinale = 0;
+      this.grandFinaleDuration = 3.8;
       this.victoryDelay = -1;
       this.showVictory = false;
       this.victoryAnim = 0;
@@ -159,6 +161,7 @@
       this.failureFlash = 0;
       this.outOfAttempts = false;
       this.resonanceFinale = 0;
+      this.grandFinale = 0;
       this.victoryDelay = -1;
       this.showVictory = false;
       this.victoryAnim = 0;
@@ -225,9 +228,12 @@
         return;
       }
 
-      // Elemental Resonance finale animation timer
+      // Elemental Resonance & Grand Spectroscope finale animation timers
       if (this.resonanceFinale > 0) {
         this.resonanceFinale = Math.max(0, this.resonanceFinale - dt);
+      }
+      if (this.grandFinale > 0) {
+        this.grandFinale = Math.max(0, this.grandFinale - dt);
       }
 
       // Victory countdown after unlocking final elemental lock
@@ -246,8 +252,13 @@
         this._updateEffects(dt);
 
         const lvl = game.getCurrentLevel();
+        const isGrandChapter = Boolean(lvl.hasGrandFinale);
         const hasNext = lvl.number < LS.CONFIG.LEVELS.length && game.isLevelUnlocked(lvl.number + 1);
-        this.victoryNextBtn.label = hasNext ? `Next: Level 0${lvl.number + 1} →` : 'All Chapters Woven';
+        this.victoryNextBtn.label = hasNext
+          ? `Next: Level 0${lvl.number + 1} →`
+          : isGrandChapter
+            ? 'Grand Ending →'
+            : 'All Chapters Woven';
 
         const hNext = input.isPointerInRect(
           this.victoryNextBtn.x,
@@ -276,6 +287,7 @@
 
         if (input.wasKeyPressed('Enter') || input.wasKeyPressed('Space')) {
           if (hasNext) game.startLevel(lvl.number + 1);
+          else if (isGrandChapter) game.states.change('ending');
           else game.states.change('levelSelect');
           return;
         }
@@ -286,7 +298,10 @@
         if (input.pointer.justPressed) {
           if (hNext) {
             if (hasNext) game.startLevel(lvl.number + 1);
-            else game.states.change('levelSelect');
+            else if (isGrandChapter) {
+              game.audio.playSpectralChime(4, 0.14);
+              game.states.change('ending');
+            } else game.states.change('levelSelect');
           } else if (hReplay) {
             game.startLevel(lvl.number);
           } else if (hChap) {
@@ -802,7 +817,13 @@
       if (result.newlyCompleted && !this.levelCompleted) {
         this.levelCompleted = true;
         game.completeLevel(lvl.number);
-        if (lvl.hasResonanceFinale) {
+        if (lvl.hasGrandFinale) {
+          this.grandFinale = this.grandFinaleDuration;
+          this.victoryDelay = 3.85;
+          if (game.audio && typeof game.audio.playGrandFinale === 'function') {
+            game.audio.playGrandFinale();
+          }
+        } else if (lvl.hasResonanceFinale) {
           this.resonanceFinale = this.resonanceFinaleDuration;
           this.victoryDelay = 1.95;
           if (game.audio && typeof game.audio.playComboResonance === 'function') {
@@ -1037,8 +1058,10 @@
         this._renderFailureFlash(ctx);
       }
 
-      // Level 4 Elemental Resonance Finale Mandala & Converging Beams
-      if (this.resonanceFinale > 0.01) {
+      // Level 4 Elemental Resonance or Level 5 Grand Spectroscope Finale
+      if (this.grandFinale > 0.01) {
+        this._renderGrandSpectroscopeFinale(ctx, lvl);
+      } else if (this.resonanceFinale > 0.01) {
         this._renderElementalResonanceFinale(ctx, lvl);
       }
 
@@ -1062,6 +1085,7 @@
       const isCrystal = lvl && lvl.theme === 'crystal';
       const isTangled = lvl && lvl.theme === 'tangled';
       const isElemental = lvl && lvl.theme === 'elemental';
+      const isGrand = lvl && lvl.theme === 'grand';
       ctx.save();
       this._roundRectPath(ctx, 64, 80, 1152, 562, 14);
       if (isCrystal) {
@@ -1082,6 +1106,12 @@
         eGrad.addColorStop(0.55, 'rgba(14, 20, 48, 0.78)');
         eGrad.addColorStop(1, 'rgba(7, 10, 28, 0.86)');
         ctx.fillStyle = eGrad;
+      } else if (isGrand) {
+        const gGrad = ctx.createRadialGradient(640, 285, 40, 640, 340, 680);
+        gGrad.addColorStop(0, 'rgba(36, 36, 88, 0.72)');
+        gGrad.addColorStop(0.5, 'rgba(18, 22, 58, 0.78)');
+        gGrad.addColorStop(1, 'rgba(6, 8, 24, 0.88)');
+        ctx.fillStyle = gGrad;
       } else {
         ctx.fillStyle = 'rgba(7, 13, 30, 0.72)';
       }
@@ -1092,15 +1122,17 @@
           ? 'rgba(255, 93, 122, 0.44)'
           : isElemental
             ? 'rgba(243, 212, 131, 0.54)'
-            : 'rgba(212, 175, 90, 0.44)';
-      ctx.lineWidth = 1.6;
+            : isGrand
+              ? 'rgba(246, 223, 157, 0.68)'
+              : 'rgba(212, 175, 90, 0.44)';
+      ctx.lineWidth = isGrand ? 2.0 : 1.6;
       ctx.stroke();
 
       ctx.strokeStyle = isCrystal
         ? 'rgba(114, 230, 255, 0.06)'
         : isTangled
           ? 'rgba(255, 93, 122, 0.055)'
-          : isElemental
+          : isElemental || isGrand
             ? 'rgba(243, 212, 131, 0.065)'
             : 'rgba(212, 175, 90, 0.05)';
       ctx.lineWidth = 1;
@@ -1117,13 +1149,15 @@
         ctx.stroke();
       }
 
-      // Faceted quartz crystal pillars, tangled webbing, or elemental harmonic rings
+      // Faceted quartz crystal pillars, tangled webbing, elemental rings, or Grand Master Mechanism
       if (isCrystal) {
         this._renderChamberQuartzClusters(ctx);
       } else if (isTangled) {
         this._renderChamberTangledWebbing(ctx);
       } else if (isElemental) {
         this._renderChamberElementalAura(ctx);
+      } else if (isGrand) {
+        this._renderChamberGrandLoom(ctx);
       }
 
       for (const wallX of [this.bounds.left - 8, this.bounds.right]) {
@@ -1267,7 +1301,8 @@
 
     _renderAngledBumpers(ctx, lvl) {
       const P = LS.CONFIG.PALETTE;
-      const isCrystal = lvl && lvl.theme === 'crystal';
+      const isCrystal = lvl && (lvl.theme === 'crystal' || lvl.theme === 'grand');
+      const isGrand = lvl && lvl.theme === 'grand';
 
       for (const b of this.bumpers) {
         ctx.save();
@@ -1283,14 +1318,22 @@
           ctx.shadowColor = b.lastHitColor;
           ctx.shadowBlur = 18 * b.hitGlow + 6;
         } else {
-          ctx.shadowColor = isCrystal ? 'rgba(130, 232, 255, 0.34)' : 'rgba(114, 230, 255, 0.22)';
-          ctx.shadowBlur = isCrystal ? 13 : 10;
+          ctx.shadowColor = isGrand
+            ? 'rgba(246, 223, 157, 0.42)'
+            : isCrystal
+              ? 'rgba(130, 232, 255, 0.34)'
+              : 'rgba(114, 230, 255, 0.22)';
+          ctx.shadowBlur = isGrand ? 15 : isCrystal ? 13 : 10;
         }
 
         // Beveled Bumper Capsule Body
         this._roundRectPath(ctx, -half, -r, b.length, r * 2, r);
         const barGrad = ctx.createLinearGradient(0, -r, 0, r);
-        if (isCrystal) {
+        if (isGrand) {
+          barGrad.addColorStop(0, b.hitGlow > 0.1 ? '#ffffff' : '#ffeaa8');
+          barGrad.addColorStop(0.5, '#2b478f');
+          barGrad.addColorStop(1, '#9be8ff');
+        } else if (isCrystal) {
           barGrad.addColorStop(0, b.hitGlow > 0.1 ? '#ffffff' : '#b8f4ff');
           barGrad.addColorStop(0.5, '#2b4f9c');
           barGrad.addColorStop(1, '#b785ff');
@@ -1303,7 +1346,13 @@
         ctx.fill();
         ctx.shadowBlur = 0;
 
-        ctx.strokeStyle = b.hitGlow > 0.1 ? '#ffffff' : isCrystal ? '#a6eeff' : P.antiqueGoldLight;
+        ctx.strokeStyle = b.hitGlow > 0.1
+          ? '#ffffff'
+          : isGrand
+            ? P.antiqueGoldLight
+            : isCrystal
+              ? '#a6eeff'
+              : P.antiqueGoldLight;
         ctx.lineWidth = b.hitGlow > 0.1 ? 2.2 : 1.5;
         ctx.stroke();
 
@@ -1846,6 +1895,21 @@
             const side = nextLock.bandIndex === 0 ? 'Left' : 'Right';
             tip = `Tip: Time ${side} Warp Gate & bank ${needBand.element} into ${nextLock.band.element}!`;
           }
+        } else if (lvl.number === 5 && nextLock) {
+          const needIdx = nextLock.comboBands
+            ? nextLock.comboBands.find((idx) => !nextLock.matchedCombo.has(idx))
+            : nextLock.bandIndex;
+          const needBand = LS.CONFIG.SPECTRAL_BANDS[needIdx] || nextLock.band;
+          if (game.session.activeBandIndex !== needIdx) {
+            tip = `Tip: Press [${needIdx + 1}] (${needBand.element}) for ${nextLock.band.element} Seal (${unlockedCount}/4 Master Core)!`;
+          } else if (nextLock.bandIndex === 4) {
+            tip = `Tip: Bank ${needBand.element} 3× (Upper-Right Crown → Right Wing → Top Relay) into Astral!`;
+          } else if (nextLock.minRebounds >= 2) {
+            const side = nextLock.bandIndex === 1 ? 'Upper-Left Crown → Left Wing' : 'Upper-Right Crown → Right Wing';
+            tip = `Tip: Bank ${needBand.element} 2× (${side}) into ${nextLock.band.element}!`;
+          } else {
+            tip = `Tip: Time Left Gate & bank ${needBand.element} off Lower-Left Bumper!`;
+          }
         }
       }
 
@@ -2046,6 +2110,269 @@
         cy + 132
       );
       ctx.restore();
+
+      ctx.restore();
+    }
+
+    _renderChamberGrandLoom(ctx) {
+      const P = LS.CONFIG.PALETTE;
+      const cx = 640;
+      const cy = 294;
+      const locks = this.lockManager ? this.lockManager.locks : [];
+      const unlockedCount = locks.filter((l) => l.unlocked).length;
+      const charge = locks.length > 0 ? unlockedCount / locks.length : 0;
+
+      ctx.save();
+      // 1. Cathedral archway filigree & astrolabe meridians
+      ctx.strokeStyle = 'rgba(246, 223, 157, 0.08)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, 385, 290, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(114, 230, 255, 0.07)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 168, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 2. Conduit silk threads from every lock toward the Master Spectroscope Mechanism
+      for (let i = 0; i < locks.length; i += 1) {
+        const lock = locks[i];
+        ctx.save();
+        ctx.strokeStyle = lock.unlocked ? lock.band.color : 'rgba(212, 175, 90, 0.14)';
+        ctx.globalAlpha = lock.unlocked ? 0.42 : 0.7;
+        ctx.lineWidth = lock.unlocked ? 2.2 : 1;
+        if (!lock.unlocked) ctx.setLineDash([5, 7]);
+        ctx.beginPath();
+        ctx.moveTo(lock.x, lock.medallionY + 18);
+        ctx.quadraticCurveTo(cx + (lock.x - cx) * 0.45, cy - 35, cx, cy);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Dormant / Charging Master Spectroscope Mechanism in Center Vault
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Progressive outer brass astrolabe gear
+      ctx.save();
+      ctx.rotate(this.time * (0.12 + charge * 0.55));
+      ctx.strokeStyle = charge > 0 ? `rgba(246, 223, 157, ${(0.22 + charge * 0.5).toFixed(2)})` : 'rgba(212, 175, 90, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 56, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 8 brass astrolabe ticks
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 48, Math.sin(a) * 48);
+        ctx.lineTo(Math.cos(a) * 61, Math.sin(a) * 61);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 4 Aperture petals opening as each elemental lock is matched
+      for (let i = 0; i < 4; i += 1) {
+        const lit = i < unlockedCount;
+        const a = -Math.PI * 0.75 + (i * Math.PI) * 0.5 + this.time * 0.15;
+        const openOffset = lit ? 10 : 0;
+        const px = Math.cos(a) * (24 + openOffset);
+        const py = Math.sin(a) * (24 + openOffset);
+        ctx.fillStyle = lit && locks[i] ? locks[i].band.glow : 'rgba(18, 30, 62, 0.45)';
+        ctx.strokeStyle = lit ? P.antiqueGoldLight : 'rgba(212, 175, 90, 0.28)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(px, py, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Central Master Prism Iris Core
+      const coreGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, 32);
+      coreGlow.addColorStop(0, `rgba(255, 252, 232, ${(0.18 + charge * 0.65).toFixed(2)})`);
+      coreGlow.addColorStop(0.55, `rgba(246, 223, 157, ${(0.1 + charge * 0.3).toFixed(2)})`);
+      coreGlow.addColorStop(1, 'rgba(114, 230, 255, 0)');
+      ctx.fillStyle = coreGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 32, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = unlockedCount === 4 ? '#ffffff' : 'rgba(246, 223, 157, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(15, 0);
+      ctx.lineTo(0, 18);
+      ctx.lineTo(-15, 0);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Master Mechanism readout tag
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 9.5px ${LS.CONFIG.FONTS.mono}`;
+      ctx.fillStyle = unlockedCount === 4 ? P.antiqueGoldLight : 'rgba(246, 223, 157, 0.52)';
+      ctx.fillText(`MASTER CORE ${unlockedCount}/4`, 0, 72);
+      ctx.restore();
+      ctx.restore();
+    }
+
+    _renderGrandSpectroscopeFinale(ctx, lvl) {
+      const P = LS.CONFIG.PALETTE;
+      const dur = this.grandFinaleDuration || 3.8;
+      const p = Math.max(0, Math.min(1, 1 - this.grandFinale / dur));
+      const stage1 = Math.min(1, p / 0.38); // 0..1 Master Core Awakening
+      const stage2 = Math.max(0, (p - 0.36) / 0.64); // 0..1 Epic Cosmic Expansion
+      const easeOut1 = 1 - Math.pow(1 - stage1, 3);
+      const easeOut2 = 1 - Math.pow(1 - stage2, 3);
+      const cx = 640;
+      const cy = 294;
+
+      ctx.save();
+      // 1. Theatrical velvet twilight over playfield so prismatic illumination pops
+      ctx.fillStyle = `rgba(4, 7, 20, ${0.52 * Math.min(1, p * 4)})`;
+      ctx.fillRect(64, 80, 1152, 562);
+
+      // 2. Stage 1+: All 4 Elemental Locks + Spectrum Crown channel energy into the Master Spectroscope
+      const locks = this.lockManager ? this.lockManager.locks : [];
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < locks.length; i += 1) {
+        const lock = locks[i];
+        const grad = ctx.createLinearGradient(lock.x, lock.medallionY, cx, cy);
+        grad.addColorStop(0, lock.band.color);
+        grad.addColorStop(0.55, lock.band.glow);
+        grad.addColorStop(1, '#ffffff');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 4 + 3 * Math.sin(p * Math.PI * 5);
+        ctx.beginPath();
+        ctx.moveTo(lock.x, lock.medallionY);
+        ctx.lineTo(
+          lock.x + (cx - lock.x) * easeOut1,
+          lock.medallionY + (cy - lock.medallionY) * easeOut1
+        );
+        ctx.stroke();
+      }
+
+      // Vertical Ascension Pillar linking Emitter -> Master Core -> Sky Crown during Stage 2
+      if (stage2 > 0.01) {
+        const pillarW = (18 + 38 * Math.sin(stage2 * Math.PI)) * easeOut2;
+        const pGrad = ctx.createLinearGradient(cx - pillarW, cy, cx + pillarW, cy);
+        pGrad.addColorStop(0, 'rgba(114, 230, 255, 0)');
+        pGrad.addColorStop(0.25, 'rgba(246, 223, 157, 0.45)');
+        pGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.92)');
+        pGrad.addColorStop(0.75, 'rgba(246, 223, 157, 0.45)');
+        pGrad.addColorStop(1, 'rgba(114, 230, 255, 0)');
+        ctx.fillStyle = pGrad;
+        ctx.fillRect(cx - pillarW, 82, pillarW * 2, 558 * easeOut2);
+      }
+      ctx.restore();
+
+      // 3. Stage 2: Three cascading chromatic & gold shockwaves
+      for (let w = 0; w < 3; w += 1) {
+        const wp = Math.max(0, Math.min(1, stage2 * 1.25 - w * 0.22));
+        if (wp <= 0) continue;
+        const r = 40 + wp * 520;
+        ctx.save();
+        ctx.globalAlpha = (1 - wp) * 0.72;
+        ctx.strokeStyle = w === 0 ? '#ffffff' : w === 1 ? P.antiqueGoldLight : '#72e6ff';
+        ctx.lineWidth = 3.5 - wp * 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. Master Spectroscope Astrolabe & Blooming 10-Point Cosmic Mandala
+      ctx.save();
+      ctx.translate(cx, cy);
+      const mandalaR = 76 * easeOut1 + 48 * easeOut2;
+
+      const burstGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, mandalaR * 1.7);
+      burstGrad.addColorStop(0, 'rgba(255, 255, 245, 0.96)');
+      burstGrad.addColorStop(0.3, 'rgba(246, 223, 157, 0.56)');
+      burstGrad.addColorStop(0.68, 'rgba(114, 230, 255, 0.2)');
+      burstGrad.addColorStop(1, 'rgba(183, 133, 255, 0)');
+      ctx.fillStyle = burstGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, mandalaR * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Counter-rotating gilded astrolabe rings
+      ctx.save();
+      ctx.rotate(p * Math.PI * 2.4);
+      ctx.strokeStyle = P.antiqueGoldLight;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, mandalaR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 5 spectral woven chords + glowing spectral orbs
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      for (let i = 0; i < bands.length; i += 1) {
+        const a1 = (i * Math.PI * 2) / bands.length - Math.PI * 0.5;
+        const a2 = (((i + 2) % bands.length) * Math.PI * 2) / bands.length - Math.PI * 0.5;
+        ctx.strokeStyle = bands[i].color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a1) * mandalaR, Math.sin(a1) * mandalaR);
+        ctx.lineTo(Math.cos(a2) * mandalaR, Math.sin(a2) * mandalaR);
+        ctx.stroke();
+
+        ctx.fillStyle = bands[i].color;
+        ctx.shadowColor = bands[i].color;
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a1) * mandalaR, Math.sin(a1) * mandalaR, 9 * easeOut1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a1) * mandalaR, Math.sin(a1) * mandalaR, 3.2 * easeOut1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Inner blazing crystal prism diamond
+      ctx.save();
+      ctx.rotate(-p * Math.PI * 1.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = P.antiqueGoldLight;
+      ctx.shadowBlur = 24;
+      ctx.beginPath();
+      ctx.moveTo(0, -28);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(0, 28);
+      ctx.lineTo(-22, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+
+      // 5. Epic Awakening Typography Banner
+      if (p > 0.18) {
+        const textAlpha = Math.min(1, (p - 0.18) * 3.5);
+        ctx.save();
+        ctx.globalAlpha = textAlpha;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(246, 223, 157, 0.85)';
+        ctx.shadowBlur = 22;
+        ctx.font = `700 28px ${LS.CONFIG.FONTS.display}`;
+        ctx.fillStyle = '#fff9e6';
+        ctx.fillText('THE GRAND SPECTROSCOPE AWAKENS', cx, 472);
+        ctx.shadowBlur = 0;
+        ctx.font = `italic 15px ${LS.CONFIG.FONTS.display}`;
+        ctx.fillStyle = P.antiqueGoldLight;
+        ctx.fillText(
+          `${lvl ? lvl.title : 'Final Chapter'} · All 5 Spectral Wavelengths Woven into Eternal Harmony`,
+          cx,
+          504
+        );
+        ctx.restore();
+      }
 
       ctx.restore();
     }

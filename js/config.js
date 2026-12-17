@@ -229,33 +229,39 @@
         number: 5,
         id: 'grand-spectroscope',
         title: 'The Grand Spectroscope',
+        theme: 'grand',
+        hasGrandFinale: true,
         difficulty: 'Master',
         difficultyLevel: 5,
         icon: 'spectroscope',
-        maxAttempts: 8,
+        maxAttempts: 12,
         targetBandIndex: 4, // Astral Silk (415 nm)
-        requiredBands: [0, 2, 3, 4],
+        requiredBands: [0, 1, 3, 4],
         locks: [
-          { bandIndex: 0, requiredHits: 2 },
-          { bandIndex: 2, requiredHits: 1 },
-          { bandIndex: 3, requiredHits: 1 },
-          { bandIndex: 4, requiredHits: 2 }
+          { bandIndex: 0, comboBands: [0, 2], minRebounds: 1 }, // Ember + Verdant
+          { bandIndex: 1, comboBands: [1, 4], minRebounds: 2 }, // Solaris + Astral (2+ rebounds)
+          { bandIndex: 3, comboBands: [3, 0], minRebounds: 2 }, // Tide + Ember (2+ rebounds)
+          { bandIndex: 4, comboBands: [4, 2, 1], minRebounds: 2 } // Astral + Verdant + Solaris (2+ / 3x relay)
         ],
         bumpers: [
-          { cx: 340, cy: 452, length: 160, normalDeg: -14 },
-          { cx: 935, cy: 448, length: 160, normalDeg: -162 },
-          { cx: 225, cy: 265, length: 145, normalDeg: -21 },
-          { cx: 1040, cy: 270, length: 145, normalDeg: -156 },
-          { cx: 485, cy: 238, length: 130, normalDeg: -148 },
-          { cx: 795, cy: 238, length: 130, normalDeg: -32 }
+          { cx: 325, cy: 482, length: 135, normalDeg: -38.0 },
+          { cx: 955, cy: 482, length: 135, normalDeg: -140.0 },
+          { cx: 205, cy: 295, length: 135, normalDeg: -17.0 },
+          { cx: 1075, cy: 295, length: 135, normalDeg: -163.0 },
+          { cx: 505, cy: 285, length: 130, normalDeg: 122.5 },
+          { cx: 775, cy: 285, length: 130, normalDeg: 57.5 },
+          { cx: 738, cy: 176, length: 140, normalDeg: 10.0 },
+          { cx: 542, cy: 176, length: 140, normalDeg: 170.0 }
         ],
         tangledWarps: [
-          { x1: 580, y1: 202, x2: 700, y2: 202, swayAmp: 10, moveAmp: 14, moveAxis: 'y', speed: 1.6 },
-          { x1: 560, y1: 472, x2: 720, y2: 472, swayAmp: 9, moveAmp: 20, moveAxis: 'x', speed: 1.4 },
-          { x1: 375, y1: 280, x2: 435, y2: 315, swayAmp: 8, moveAmp: 10, moveAxis: 'y', speed: 1.5 },
-          { x1: 845, y1: 315, x2: 905, y2: 280, swayAmp: 8, moveAmp: 10, moveAxis: 'y', speed: 1.5 }
+          { x1: 235, y1: 192, x2: 315, y2: 192, swayAmp: 8, moveAmp: 58, moveAxis: 'x', speed: 1.35, pattern: 'sine' },
+          { x1: 315, y1: 215, x2: 385, y2: 245, swayAmp: 8, moveAmp: 46, moveAxis: 'y', speed: 1.45, pattern: 'pingpong' },
+          { x1: 895, y1: 245, x2: 965, y2: 215, swayAmp: 8, moveAmp: 46, moveAxis: 'y', speed: 1.45, pattern: 'pingpong' },
+          { x1: 940, y1: 162, x2: 1020, y2: 162, swayAmp: 8, moveAmp: 56, moveAxis: 'x', speed: 1.3, pattern: 'sine' },
+          { x1: 585, y1: 438, x2: 695, y2: 438, swayAmp: 9, moveAmp: 52, moveAxis: 'x', speed: 1.55, pattern: 'pingpong' },
+          { x1: 590, y1: 230, x2: 690, y2: 230, swayAmp: 8, moveAmp: 38, moveAxis: 'y', speed: 1.65, pattern: 'sine' }
         ],
-        description: 'Unlock all four elemental seals across six crystal walls to weave the grand tapestry.'
+        description: 'Unlock all four elemental combo seals across 8 grand crystal bumpers to awaken the Master Spectroscope.'
       }
     ])
   });
