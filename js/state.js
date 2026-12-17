@@ -186,6 +186,24 @@
   }
 
   /* ------------------------------------------------------------------------
+     State 2c: Illustrated How to Play Tutorial Screen
+     ------------------------------------------------------------------------ */
+  class HowToPlayState {
+    enter(game, params) {
+      game.howToPlay.enter(game, params);
+      game.setCursor('default');
+    }
+
+    update(game, dt) {
+      game.howToPlay.update(game, dt);
+    }
+
+    render(game, ctx) {
+      game.howToPlay.render(game, ctx);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
      State 3: Main Weaving Loft Exploration Hub
      ------------------------------------------------------------------------ */
   class LoftState {
@@ -667,11 +685,13 @@
   class PauseState {
     enter(game, params) {
       this.returnTo = params.returnTo || 'loft';
-      this.resumeBtn = { x: 495, y: 292, w: 290, h: 46 };
-      this.chaptersBtn = { x: 495, y: 350, w: 290, h: 46 };
-      this.titleBtn = { x: 495, y: 408, w: 290, h: 46 };
+      this.resumeBtn = { x: 495, y: 266, w: 290, h: 44 };
+      this.chaptersBtn = { x: 495, y: 320, w: 290, h: 44 };
+      this.howToBtn = { x: 495, y: 374, w: 290, h: 44 };
+      this.titleBtn = { x: 495, y: 428, w: 290, h: 44 };
       this.hoveredResume = false;
       this.hoveredChapters = false;
+      this.hoveredHowTo = false;
       this.hoveredTitle = false;
     }
 
@@ -697,6 +717,12 @@
         this.chaptersBtn.w,
         this.chaptersBtn.h
       );
+      this.hoveredHowTo = input.isPointerInRect(
+        this.howToBtn.x,
+        this.howToBtn.y,
+        this.howToBtn.w,
+        this.howToBtn.h
+      );
       this.hoveredTitle = input.isPointerInRect(
         this.titleBtn.x,
         this.titleBtn.y,
@@ -704,7 +730,9 @@
         this.titleBtn.h
       );
       game.setCursor(
-        this.hoveredResume || this.hoveredChapters || this.hoveredTitle ? 'pointer' : 'default'
+        this.hoveredResume || this.hoveredChapters || this.hoveredHowTo || this.hoveredTitle
+          ? 'pointer'
+          : 'default'
       );
 
       if (input.pointer.justPressed) {
@@ -714,6 +742,9 @@
         } else if (this.hoveredChapters) {
           game.audio.playShuttleClick();
           game.states.change('levelSelect');
+        } else if (this.hoveredHowTo) {
+          game.audio.playShuttleClick();
+          game.states.change('howToPlay', { returnTo: 'pause' });
         } else if (this.hoveredTitle) {
           game.audio.playShuttleClick();
           game.states.change('title');
@@ -728,21 +759,22 @@
       ctx.fillStyle = 'rgba(8, 6, 18, 0.72)';
       ctx.fillRect(0, 0, LS.CONFIG.VIRTUAL_WIDTH, LS.CONFIG.VIRTUAL_HEIGHT);
 
-      drawGlassPanel(ctx, 415, 178, 450, 356, 'rgba(243, 210, 134, 0.5)');
+      drawGlassPanel(ctx, 415, 162, 450, 386, 'rgba(243, 210, 134, 0.5)');
 
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
       ctx.font = `700 32px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('LOFT PAUSED', 640, 236);
+      ctx.fillText('LOFT PAUSED', 640, 220);
 
       ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
       ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Shortcuts: [1–5] Tune Wavelength · [S] Spectroscope · [D] Telemetry', 640, 490);
+      ctx.fillText('Shortcuts: [1–5] Tune Wavelength · [S] Spectroscope · [D] Telemetry', 640, 512);
       ctx.restore();
 
       drawButton(ctx, this.resumeBtn, 'Resume Exploration', this.hoveredResume, activeBand.color);
       drawButton(ctx, this.chaptersBtn, 'Chapter Selection', this.hoveredChapters, activeBand.color);
+      drawButton(ctx, this.howToBtn, 'How to Play', this.hoveredHowTo, activeBand.color);
       drawButton(ctx, this.titleBtn, 'Return to Main Menu', this.hoveredTitle, activeBand.color);
     }
   }
@@ -752,6 +784,7 @@
     BootState,
     TitleState,
     LevelSelectState,
+    HowToPlayState,
     LoftState,
     SpectroscopeState,
     PauseState

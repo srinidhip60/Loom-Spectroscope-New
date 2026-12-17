@@ -42,12 +42,14 @@
       this.input = new LS.InputManager(this.canvas, this.virtualWidth, this.virtualHeight);
       this.mainMenu = new LS.MainMenuView(this.virtualWidth, this.virtualHeight);
       this.levelSelect = new LS.LevelSelectView(this.virtualWidth, this.virtualHeight);
+      this.howToPlay = new LS.HowToPlayView(this.virtualWidth, this.virtualHeight);
       this.loft = new LS.LoftBackground(this.virtualWidth, this.virtualHeight);
 
       this.states = new LS.StateManager(this);
       this.states.register('boot', new LS.STATES.BootState());
       this.states.register('title', new LS.STATES.TitleState());
       this.states.register('levelSelect', new LS.STATES.LevelSelectState());
+      this.states.register('howToPlay', new LS.STATES.HowToPlayState());
       this.states.register('loft', new LS.STATES.LoftState());
       this.states.register('spectroscope', new LS.STATES.SpectroscopeState());
       this.states.register('pause', new LS.STATES.PauseState());
@@ -286,11 +288,13 @@
       this.input.beginFrame();
 
       // Global shortcut keys
-      if (this.input.wasKeyPressed('F3') || this.input.wasKeyPressed('KeyD')) {
-        if (this.states.currentName !== 'spectroscope') {
-          this.showTelemetry = !this.showTelemetry;
-          this.syncDomControls();
-        }
+      const allowKeyD =
+        this.states.currentName === 'title' ||
+        this.states.currentName === 'loft' ||
+        this.states.currentName === 'pause';
+      if (this.input.wasKeyPressed('F3') || (allowKeyD && this.input.wasKeyPressed('KeyD'))) {
+        this.showTelemetry = !this.showTelemetry;
+        this.syncDomControls();
       }
       if (this.input.wasKeyPressed('KeyM')) {
         this.audio.toggle();
