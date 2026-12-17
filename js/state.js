@@ -209,12 +209,6 @@
   class LoftState {
     enter(game) {
       this.hoveredHotspot = null;
-      this.hoveredBadge = false;
-      this.hoveredChapters = false;
-      this.hoveredPause = false;
-      this.badgeRect = { x: 24, y: 20, w: 286, h: 46 };
-      this.chaptersRect = { x: 1018, y: 20, w: 122, h: 42 };
-      this.pauseRect = { x: 1152, y: 20, w: 104, h: 42 };
 
       const lvl = game.getCurrentLevel();
       const targetBand = LS.CONFIG.SPECTRAL_BANDS[lvl.targetBandIndex];
@@ -250,29 +244,21 @@
         }
       }
 
-      // UI HUD Hit Testing
-      this.hoveredBadge = input.isPointerInRect(
-        this.badgeRect.x,
-        this.badgeRect.y,
-        this.badgeRect.w,
-        this.badgeRect.h
-      );
-      this.hoveredChapters = input.isPointerInRect(
-        this.chaptersRect.x,
-        this.chaptersRect.y,
-        this.chaptersRect.w,
-        this.chaptersRect.h
-      );
-      this.hoveredPause = input.isPointerInRect(
-        this.pauseRect.x,
-        this.pauseRect.y,
-        this.pauseRect.w,
-        this.pauseRect.h
-      );
+      // Reusable In-Game HUD Update
+      const hudResult = game.hud.update(game, dt, {
+        allowCycleBand: true,
+        onCycleBand: (idx) => {
+          const band = LS.CONFIG.SPECTRAL_BANDS[idx];
+          this._showToast(`Warp attuned to ${band.name} (${band.wavelengthNm} nm).`);
+        }
+      });
+      if (hudResult.consumed) {
+        return;
+      }
 
       // Loft Hotspot Hit Testing
       this.hoveredHotspot = null;
-      if (!this.hoveredBadge && !this.hoveredChapters && !this.hoveredPause) {
+      if (!hudResult.hovered) {
         const spots = game.loft.getHotspots();
         for (const spot of spots) {
           if (input.isPointerInRect(spot.x, spot.y, spot.w, spot.h)) {
@@ -282,35 +268,16 @@
         }
       }
 
-      const clickable = Boolean(
-        this.hoveredBadge || this.hoveredChapters || this.hoveredPause || this.hoveredHotspot
-      );
-      game.setCursor(clickable ? 'pointer' : 'default');
+      game.setCursor(hudResult.hovered || this.hoveredHotspot ? 'pointer' : 'default');
 
-      if (input.pointer.justPressed) {
-        if (this.hoveredChapters) {
-          game.audio.playShuttleClick();
-          game.states.change('levelSelect');
-          return;
-        }
-        if (this.hoveredPause) {
-          game.audio.playShuttleClick();
-          game.states.change('pause', { returnTo: 'loft' });
-          return;
-        }
-        if (this.hoveredBadge) {
-          const next = (game.session.activeBandIndex + 1) % LS.CONFIG.SPECTRAL_BANDS.length;
-          this._selectBand(game, next);
-          return;
-        }
-        if (this.hoveredHotspot) {
-          this._activateHotspot(game, this.hoveredHotspot);
-        }
+      if (input.pointer.justPressed && this.hoveredHotspot) {
+        this._activateHotspot(game, this.hoveredHotspot);
       }
     }
 
     _selectBand(game, index) {
       game.session.activeBandIndex = index;
+      game.recordAttempt();
       const band = LS.CONFIG.SPECTRAL_BANDS[index];
       game.audio.playSpectralChime(index);
       this._showToast(`Warp attuned to ${band.name} (${band.wavelengthNm} nm).`);
@@ -323,6 +290,7 @@
       } else if (spot.id === 'loom') {
         const next = (game.session.activeBandIndex + 1) % LS.CONFIG.SPECTRAL_BANDS.length;
         game.session.activeBandIndex = next;
+        game.recordAttempt();
         const band = LS.CONFIG.SPECTRAL_BANDS[next];
         game.audio.playShuttleClick();
         game.audio.playSpectralChime(next, 0.08);
@@ -351,44 +319,8 @@
         this.hoveredHotspot ? this.hoveredHotspot.id : null
       );
 
-      // Top-Left Active Wavelength Pill
-      drawGlassPanel(
-        ctx,
-        this.badgeRect.x,
-        this.badgeRect.y,
-        this.badgeRect.w,
-        this.badgeRect.h,
-        this.hoveredBadge ? activeBand.color : 'rgba(243, 210, 134, 0.35)'
-      );
-      ctx.save();
-      ctx.fillStyle = activeBand.color;
-      ctx.beginPath();
-      ctx.arc(this.badgeRect.x + 24, this.badgeRect.y + 23, 8, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.font = `600 14px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillStyle = LS.CONFIG.PALETTE.ivory;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(
-        `${activeBand.name} · ${activeBand.wavelengthNm} nm`,
-        this.badgeRect.x + 42,
-        this.badgeRect.y + 23
-      );
-      ctx.restore();
-
-      // Top-Center Chapter Ribbon
-      const lvl = game.getCurrentLevel();
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.font = `600 15px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillStyle = 'rgba(246, 216, 137, 0.92)';
-      ctx.fillText(`LEVEL 0${lvl.number} · ${lvl.title.toUpperCase()}`, 640, 42);
-      ctx.restore();
-
-      // Top-Right Chapters & Pause Buttons
-      drawButton(ctx, this.chaptersRect, 'Chapters', this.hoveredChapters, activeBand.color);
-      drawButton(ctx, this.pauseRect, 'Pause', this.hoveredPause, activeBand.color);
+      // Reusable In-Game HUD
+      game.hud.render(game, ctx);
 
       // Hovered Hotspot Floating Label
       if (this.hoveredHotspot) {
@@ -438,8 +370,8 @@
       this.time = 0;
       this.dialAngle = (game.session.activeBandIndex / LS.CONFIG.SPECTRAL_BANDS.length) * Math.PI * 2;
       this.targetAngle = this.dialAngle;
-      this.backBtn = { x: 40, y: 26, w: 186, h: 42 };
-      this.weaveBtn = { x: 490, y: 568, w: 300, h: 44 };
+      this.backBtn = { x: 24, y: 82, w: 184, h: 40 };
+      this.weaveBtn = { x: 490, y: 592, w: 300, h: 44 };
       this.hoveredBack = false;
       this.hoveredWeave = false;
       this.hoveredBandIdx = -1;
@@ -448,8 +380,8 @@
 
     _computeNodePositions() {
       const cx = 640;
-      const cy = 355;
-      const radius = 218;
+      const cy = 378;
+      const radius = 212;
       const count = LS.CONFIG.SPECTRAL_BANDS.length;
       const list = [];
       for (let i = 0; i < count; i += 1) {
@@ -471,6 +403,16 @@
       if (input.wasKeyPressed('Escape') || input.wasKeyPressed('Backspace')) {
         game.audio.playShuttleClick();
         game.states.change('loft');
+        return;
+      }
+      if (input.wasKeyPressed('KeyP')) {
+        game.audio.playShuttleClick();
+        game.states.change('pause', { returnTo: 'spectroscope' });
+        return;
+      }
+
+      const hudResult = game.hud.update(game, dt, { allowCycleBand: false });
+      if (hudResult.consumed) {
         return;
       }
 
@@ -510,7 +452,9 @@
       }
 
       game.setCursor(
-        this.hoveredBack || this.hoveredWeave || this.hoveredBandIdx !== -1 ? 'pointer' : 'default'
+        hudResult.hovered || this.hoveredBack || this.hoveredWeave || this.hoveredBandIdx !== -1
+          ? 'pointer'
+          : 'default'
       );
 
       if (input.pointer.justPressed) {
@@ -537,6 +481,9 @@
     }
 
     _setBand(game, index) {
+      if (game.session.activeBandIndex !== index) {
+        game.recordAttempt();
+      }
       game.session.activeBandIndex = index;
       this.targetAngle = (index / LS.CONFIG.SPECTRAL_BANDS.length) * Math.PI * 2;
       game.audio.playSpectralChime(index);
@@ -552,7 +499,7 @@
       ctx.fillRect(0, 0, LS.CONFIG.VIRTUAL_WIDTH, LS.CONFIG.VIRTUAL_HEIGHT);
 
       const cx = 640;
-      const cy = 355;
+      const cy = 378;
 
       // Central Lens Aperture
       ctx.save();
@@ -634,7 +581,9 @@
         ctx.restore();
       }
 
-      // Header & Active Rune Readout
+      // Reusable HUD + Spectroscope Header & Active Rune Readout
+      game.hud.render(game, ctx);
+
       const currentLvl = game.getCurrentLevel();
       const targetBand = bands[currentLvl.targetBandIndex];
       const isAligned = game.session.activeBandIndex === currentLvl.targetBandIndex;
@@ -643,26 +592,26 @@
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
-      ctx.font = `700 26px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText(`BRASS SPECTROSCOPE · LEVEL 0${currentLvl.number}`, 640, 46);
+      ctx.font = `700 22px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillText(`BRASS SPECTROSCOPE · LEVEL 0${currentLvl.number}`, 640, 98);
 
       ctx.fillStyle = isAligned ? LS.CONFIG.PALETTE.antiqueGoldLight : LS.CONFIG.PALETTE.mutedText;
-      ctx.font = `400 14px ${LS.CONFIG.FONTS.ui}`;
+      ctx.font = `400 13.5px ${LS.CONFIG.FONTS.ui}`;
       ctx.fillText(
         isAligned
           ? `Resonance Aligned: ${targetBand.name} (${targetBand.wavelengthNm} nm)`
           : `Chapter Goal: Attune Prism to ${targetBand.name} (${targetBand.wavelengthNm} nm)`,
         640,
-        74
+        122
       );
 
       ctx.fillStyle = activeBand.color;
-      ctx.font = `600 19px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText(`${activeBand.name} (${activeBand.wavelengthNm} nm) — ${activeBand.rune}`, 640, 646);
+      ctx.font = `600 18px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillText(`${activeBand.name} (${activeBand.wavelengthNm} nm) — ${activeBand.rune}`, 640, 660);
 
       ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
-      ctx.font = `400 14px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Click any wavelength node or use Arrow Keys / 1–5 to attune the prism', 640, 678);
+      ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
+      ctx.fillText('Click any wavelength node or use Arrow Keys / 1–5 to attune the prism', 640, 686);
       ctx.restore();
 
       if (isAligned) {
@@ -685,12 +634,14 @@
   class PauseState {
     enter(game, params) {
       this.returnTo = params.returnTo || 'loft';
-      this.resumeBtn = { x: 495, y: 266, w: 290, h: 44 };
-      this.chaptersBtn = { x: 495, y: 320, w: 290, h: 44 };
-      this.howToBtn = { x: 495, y: 374, w: 290, h: 44 };
-      this.titleBtn = { x: 495, y: 428, w: 290, h: 44 };
+      this.resumeBtn = { x: 495, y: 242, w: 290, h: 42 };
+      this.chaptersBtn = { x: 495, y: 294, w: 290, h: 42 };
+      this.settingsBtn = { x: 495, y: 346, w: 290, h: 42 };
+      this.howToBtn = { x: 495, y: 398, w: 290, h: 42 };
+      this.titleBtn = { x: 495, y: 450, w: 290, h: 42 };
       this.hoveredResume = false;
       this.hoveredChapters = false;
+      this.hoveredSettings = false;
       this.hoveredHowTo = false;
       this.hoveredTitle = false;
     }
@@ -717,6 +668,12 @@
         this.chaptersBtn.w,
         this.chaptersBtn.h
       );
+      this.hoveredSettings = input.isPointerInRect(
+        this.settingsBtn.x,
+        this.settingsBtn.y,
+        this.settingsBtn.w,
+        this.settingsBtn.h
+      );
       this.hoveredHowTo = input.isPointerInRect(
         this.howToBtn.x,
         this.howToBtn.y,
@@ -730,7 +687,11 @@
         this.titleBtn.h
       );
       game.setCursor(
-        this.hoveredResume || this.hoveredChapters || this.hoveredHowTo || this.hoveredTitle
+        this.hoveredResume ||
+          this.hoveredChapters ||
+          this.hoveredSettings ||
+          this.hoveredHowTo ||
+          this.hoveredTitle
           ? 'pointer'
           : 'default'
       );
@@ -742,6 +703,9 @@
         } else if (this.hoveredChapters) {
           game.audio.playShuttleClick();
           game.states.change('levelSelect');
+        } else if (this.hoveredSettings) {
+          game.audio.playShuttleClick();
+          game.settingsPanel.open();
         } else if (this.hoveredHowTo) {
           game.audio.playShuttleClick();
           game.states.change('howToPlay', { returnTo: 'pause' });
@@ -759,21 +723,22 @@
       ctx.fillStyle = 'rgba(8, 6, 18, 0.72)';
       ctx.fillRect(0, 0, LS.CONFIG.VIRTUAL_WIDTH, LS.CONFIG.VIRTUAL_HEIGHT);
 
-      drawGlassPanel(ctx, 415, 162, 450, 386, 'rgba(243, 210, 134, 0.5)');
+      drawGlassPanel(ctx, 415, 148, 450, 420, 'rgba(243, 210, 134, 0.5)');
 
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
-      ctx.font = `700 32px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('LOFT PAUSED', 640, 220);
+      ctx.font = `700 30px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillText('LOFT PAUSED', 640, 204);
 
       ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
       ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Shortcuts: [1–5] Tune Wavelength · [S] Spectroscope · [D] Telemetry', 640, 512);
+      ctx.fillText('Shortcuts: [O] Settings · [M] Sound · [B] Music · [F] Fullscreen', 640, 532);
       ctx.restore();
 
       drawButton(ctx, this.resumeBtn, 'Resume Exploration', this.hoveredResume, activeBand.color);
       drawButton(ctx, this.chaptersBtn, 'Chapter Selection', this.hoveredChapters, activeBand.color);
+      drawButton(ctx, this.settingsBtn, 'Settings', this.hoveredSettings, activeBand.color);
       drawButton(ctx, this.howToBtn, 'How to Play', this.hoveredHowTo, activeBand.color);
       drawButton(ctx, this.titleBtn, 'Return to Main Menu', this.hoveredTitle, activeBand.color);
     }

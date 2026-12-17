@@ -29,10 +29,13 @@
         reducedParticles: false,
         currentLevelNumber: 1,
         unlockedLevelMax: 1,
-        completedLevels: new Set()
+        completedLevels: new Set(),
+        score: 0,
+        attempts: 0,
+        levelAttempts: 0
       };
       this._storageKey = 'loom_spectroscope_progress_v1';
-      this._loadProgress();
+      this._settingsKey = 'loom_spectroscope_settings_v1';
 
       this.assets = new LS.AssetManager();
       this.assets.registerImage('crest', 'assets/images/spectroscope-crest.svg');
@@ -43,7 +46,13 @@
       this.mainMenu = new LS.MainMenuView(this.virtualWidth, this.virtualHeight);
       this.levelSelect = new LS.LevelSelectView(this.virtualWidth, this.virtualHeight);
       this.howToPlay = new LS.HowToPlayView(this.virtualWidth, this.virtualHeight);
+      this.settingsPanel = new LS.SettingsPanel(this.virtualWidth, this.virtualHeight);
+      this.hud = new LS.GameHUD(this.virtualWidth);
       this.loft = new LS.LoftBackground(this.virtualWidth, this.virtualHeight);
+
+      this.showTelemetry = false;
+      this._loadProgress();
+      this._loadSettings();
 
       this.states = new LS.StateManager(this);
       this.states.register('boot', new LS.STATES.BootState());
@@ -54,7 +63,6 @@
       this.states.register('spectroscope', new LS.STATES.SpectroscopeState());
       this.states.register('pause', new LS.STATES.PauseState());
 
-      this.showTelemetry = false;
       this.metrics = {
         fps: 60,
         frameTimeMs: 16.6,
@@ -105,19 +113,39 @@
 
     _bindDomControls() {
       const audioBtn = document.getElementById('btn-audio');
+      const musicBtn = document.getElementById('btn-music');
+      const settingsBtn = document.getElementById('btn-settings');
       const debugBtn = document.getElementById('btn-debug');
       const fullscreenBtn = document.getElementById('btn-fullscreen');
 
       if (audioBtn) {
         audioBtn.addEventListener('click', () => {
-          this.audio.toggle();
+          this.audio.toggleSound();
+          this.saveSettings();
           this.syncDomControls();
+        });
+      }
+
+      if (musicBtn) {
+        musicBtn.addEventListener('click', () => {
+          this.audio.toggleMusic();
+          this.saveSettings();
+          this.syncDomControls();
+        });
+      }
+
+      if (settingsBtn) {
+        settingsBtn.addEventListener('click', () => {
+          this.audio.unlock();
+          this.audio.playShuttleClick();
+          this.settingsPanel.toggle();
         });
       }
 
       if (debugBtn) {
         debugBtn.addEventListener('click', () => {
           this.showTelemetry = !this.showTelemetry;
+          this.saveSettings();
           this.syncDomControls();
         });
       }
@@ -133,15 +161,70 @@
 
     syncDomControls() {
       const audioBtn = document.getElementById('btn-audio');
+      const musicBtn = document.getElementById('btn-music');
       const debugBtn = document.getElementById('btn-debug');
 
       if (audioBtn) {
-        audioBtn.textContent = this.audio.enabled ? 'Audio: On' : 'Audio: Off';
-        audioBtn.setAttribute('aria-pressed', String(this.audio.enabled));
+        audioBtn.textContent = this.audio.soundEnabled ? 'Sound: On' : 'Sound: Off';
+        audioBtn.setAttribute('aria-pressed', String(this.audio.soundEnabled));
+      }
+
+      if (musicBtn) {
+        musicBtn.textContent = this.audio.musicEnabled ? 'Music: On' : 'Music: Off';
+        musicBtn.setAttribute('aria-pressed', String(this.audio.musicEnabled));
       }
 
       if (debugBtn) {
         debugBtn.setAttribute('aria-pressed', String(this.showTelemetry));
+      }
+    }
+
+    _loadSettings() {
+      try {
+        const raw = window.localStorage.getItem(this._settingsKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+
+        if (typeof parsed.masterVolume === 'number') {
+          this.audio.setMasterVolume(parsed.masterVolume);
+        }
+        if (typeof parsed.soundVolume === 'number') {
+          this.audio.setSoundVolume(parsed.soundVolume);
+        }
+        if (typeof parsed.musicVolume === 'number') {
+          this.audio.setMusicVolume(parsed.musicVolume);
+        }
+        if (typeof parsed.soundEnabled === 'boolean') {
+          this.audio.soundEnabled = parsed.soundEnabled;
+        }
+        if (typeof parsed.musicEnabled === 'boolean') {
+          this.audio.setMusicEnabled(parsed.musicEnabled, true);
+        }
+        if (typeof parsed.reducedParticles === 'boolean') {
+          this.session.reducedParticles = parsed.reducedParticles;
+        }
+        if (typeof parsed.showTelemetry === 'boolean') {
+          this.showTelemetry = parsed.showTelemetry;
+        }
+      } catch (_err) {
+        // Ignore storage errors in restricted contexts
+      }
+    }
+
+    saveSettings() {
+      try {
+        const payload = {
+          soundEnabled: this.audio.soundEnabled,
+          musicEnabled: this.audio.musicEnabled,
+          masterVolume: this.audio.masterVolume,
+          soundVolume: this.audio.soundVolume,
+          musicVolume: this.audio.musicVolume,
+          reducedParticles: this.session.reducedParticles,
+          showTelemetry: this.showTelemetry
+        };
+        window.localStorage.setItem(this._settingsKey, JSON.stringify(payload));
+      } catch (_err) {
+        // Ignore storage errors in restricted contexts
       }
     }
 
@@ -163,6 +246,12 @@
             )
           );
         }
+        if (typeof parsed.score === 'number' && parsed.score >= 0) {
+          this.session.score = Math.floor(parsed.score);
+        }
+        if (typeof parsed.attempts === 'number' && parsed.attempts >= 0) {
+          this.session.attempts = Math.floor(parsed.attempts);
+        }
       } catch (_err) {
         // Ignore storage errors in restricted contexts
       }
@@ -172,7 +261,9 @@
       try {
         const payload = {
           unlockedLevelMax: this.session.unlockedLevelMax,
-          completedLevels: Array.from(this.session.completedLevels)
+          completedLevels: Array.from(this.session.completedLevels),
+          score: this.session.score,
+          attempts: this.session.attempts
         };
         window.localStorage.setItem(this._storageKey, JSON.stringify(payload));
       } catch (_err) {
@@ -196,9 +287,25 @@
       return this.session.completedLevels.has(levelNumber);
     }
 
+    recordAttempt() {
+      this.session.attempts += 1;
+      this.session.levelAttempts += 1;
+      this._saveProgress();
+    }
+
+    getLevelProgressRatio() {
+      const lvl = this.getCurrentLevel();
+      if (this.isLevelCompleted(lvl.number)) return 1.0;
+      if (this.session.activeBandIndex === lvl.targetBandIndex) return 0.82;
+      if (this.states.currentName === 'spectroscope') return 0.45;
+      if (this.session.levelAttempts > 0) return 0.25;
+      return 0.1;
+    }
+
     startLevel(levelNumber) {
       if (!this.isLevelUnlocked(levelNumber)) return;
       this.session.currentLevelNumber = levelNumber;
+      this.session.levelAttempts = 0;
       const lvl = this.getCurrentLevel();
       const bandCount = LS.CONFIG.SPECTRAL_BANDS.length;
       if (!this.isLevelCompleted(levelNumber)) {
@@ -211,9 +318,14 @@
     }
 
     completeLevel(levelNumber) {
+      const firstTime = !this.session.completedLevels.has(levelNumber);
       this.session.completedLevels.add(levelNumber);
       if (levelNumber >= this.session.unlockedLevelMax) {
         this.session.unlockedLevelMax = Math.min(LS.CONFIG.LEVELS.length, levelNumber + 1);
+      }
+      if (firstTime) {
+        const efficiencyBonus = Math.max(50, 250 - this.session.levelAttempts * 25);
+        this.session.score += 250 * levelNumber + efficiencyBonus;
       }
       this._saveProgress();
     }
@@ -222,6 +334,9 @@
       this.session.currentLevelNumber = 1;
       this.session.unlockedLevelMax = 1;
       this.session.completedLevels.clear();
+      this.session.score = 0;
+      this.session.attempts = 0;
+      this.session.levelAttempts = 0;
       this._saveProgress();
     }
 
@@ -287,6 +402,10 @@
     _update(dt) {
       this.input.beginFrame();
 
+      if (this.input.pointer.justPressed || this.input.wasKeyPressed('Space') || this.input.wasKeyPressed('Enter')) {
+        this.audio.unlock();
+      }
+
       // Global shortcut keys
       const allowKeyD =
         this.states.currentName === 'title' ||
@@ -294,17 +413,40 @@
         this.states.currentName === 'pause';
       if (this.input.wasKeyPressed('F3') || (allowKeyD && this.input.wasKeyPressed('KeyD'))) {
         this.showTelemetry = !this.showTelemetry;
+        this.saveSettings();
         this.syncDomControls();
       }
       if (this.input.wasKeyPressed('KeyM')) {
-        this.audio.toggle();
+        this.audio.toggleSound();
+        this.saveSettings();
+        this.syncDomControls();
+      }
+      if (this.input.wasKeyPressed('KeyB')) {
+        this.audio.toggleMusic();
+        this.saveSettings();
         this.syncDomControls();
       }
       if (this.input.wasKeyPressed('KeyF')) {
         this.toggleFullscreen();
       }
+      if (
+        !this.settingsPanel.isOpen() &&
+        (this.input.wasKeyPressed('KeyO') || this.input.wasKeyPressed('Comma')) &&
+        this.states.currentName !== 'boot'
+      ) {
+        this.audio.unlock();
+        this.audio.playShuttleClick();
+        this.settingsPanel.open();
+        this.input.endFrame();
+        return;
+      }
 
-      this.states.update(dt);
+      // Settings panel intercepts input while open
+      const blockedBySettings = this.settingsPanel.update(this, dt);
+      if (!blockedBySettings) {
+        this.states.update(dt);
+      }
+
       this.input.endFrame();
     }
 
@@ -315,6 +457,7 @@
       ctx.clearRect(0, 0, this.virtualWidth, this.virtualHeight);
 
       this.states.render(ctx);
+      this.settingsPanel.render(this, ctx);
 
       if (this.showTelemetry) {
         this._renderTelemetry(ctx);

@@ -40,7 +40,6 @@
         sheen: -0.4
       };
       this._panelRect = { x: 250, y: 112, w: 780, h: 506 };
-      this._settingsWidgets = this._createSettingsWidgets();
     }
 
     _createButtons() {
@@ -69,28 +68,6 @@
         pressT: 0,
         sheen: -0.4
       }));
-    }
-
-    _createSettingsWidgets() {
-      const rowX = 326;
-      const controlX = 684;
-      const controlW = 276;
-      const rowH = 38;
-      return {
-        audioToggle: { x: controlX, y: 222, w: controlW, h: rowH, hoverT: 0 },
-        volumeSteps: [0.2, 0.4, 0.6, 0.8, 1.0].map((val, idx) => ({
-          value: val,
-          x: controlX + idx * 56,
-          y: 278,
-          w: 50,
-          h: 34,
-          hoverT: 0
-        })),
-        particlesToggle: { x: controlX, y: 332, w: controlW, h: rowH, hoverT: 0 },
-        telemetryToggle: { x: controlX, y: 388, w: controlW, h: rowH, hoverT: 0 },
-        bandCycle: { x: controlX, y: 444, w: controlW, h: rowH, hoverT: 0 },
-        labelX: rowX
-      };
     }
 
     _createParticles(count) {
@@ -298,7 +275,10 @@
       } else if (id === 'howto') {
         game.audio.playShuttleClick();
         game.states.change('howToPlay', { returnTo: 'title' });
-      } else if (id === 'settings' || id === 'credits') {
+      } else if (id === 'settings') {
+        game.audio.playShuttleClick();
+        game.settingsPanel.open();
+      } else if (id === 'credits') {
         game.audio.playShuttleClick();
         this.openPanel(id);
       }
@@ -327,55 +307,6 @@
       }
 
       let anyInteractiveHover = hoverBack;
-
-      if (this.activePanel === 'settings') {
-        const w = this._settingsWidgets;
-        const toggleButtons = [w.audioToggle, w.particlesToggle, w.telemetryToggle, w.bandCycle];
-        for (const ctrl of toggleButtons) {
-          const h = input.isPointerInRect(ctrl.x, ctrl.y, ctrl.w, ctrl.h);
-          ctrl.hoverT += ((h ? 1 : 0) - ctrl.hoverT) * Math.min(1, dt * 10);
-          if (h) anyInteractiveHover = true;
-        }
-        for (const step of w.volumeSteps) {
-          const h = input.isPointerInRect(step.x, step.y, step.w, step.h);
-          step.hoverT += ((h ? 1 : 0) - step.hoverT) * Math.min(1, dt * 10);
-          if (h) anyInteractiveHover = true;
-        }
-
-        if (input.pointer.justPressed) {
-          if (input.isPointerInRect(w.audioToggle.x, w.audioToggle.y, w.audioToggle.w, w.audioToggle.h)) {
-            game.audio.toggle();
-            if (typeof game.syncDomControls === 'function') game.syncDomControls();
-            return;
-          }
-          for (const step of w.volumeSteps) {
-            if (input.isPointerInRect(step.x, step.y, step.w, step.h)) {
-              game.audio.setMasterVolume(step.value);
-              if (game.audio.enabled) {
-                game.audio.playSpectralChime(game.session.activeBandIndex, 0.11);
-              }
-              return;
-            }
-          }
-          if (input.isPointerInRect(w.particlesToggle.x, w.particlesToggle.y, w.particlesToggle.w, w.particlesToggle.h)) {
-            game.session.reducedParticles = !game.session.reducedParticles;
-            game.audio.playShuttleClick();
-            return;
-          }
-          if (input.isPointerInRect(w.telemetryToggle.x, w.telemetryToggle.y, w.telemetryToggle.w, w.telemetryToggle.h)) {
-            game.showTelemetry = !game.showTelemetry;
-            if (typeof game.syncDomControls === 'function') game.syncDomControls();
-            game.audio.playShuttleClick();
-            return;
-          }
-          if (input.isPointerInRect(w.bandCycle.x, w.bandCycle.y, w.bandCycle.w, w.bandCycle.h)) {
-            game.session.activeBandIndex =
-              (game.session.activeBandIndex + 1) % LS.CONFIG.SPECTRAL_BANDS.length;
-            game.audio.playSpectralChime(game.session.activeBandIndex, 0.11);
-            return;
-          }
-        }
-      }
 
       game.setCursor(anyInteractiveHover ? 'pointer' : 'default');
 
@@ -791,11 +722,7 @@
       this._roundRectPath(ctx, pr.x + 8, pr.y + 8, pr.w - 16, pr.h - 16, 12);
       ctx.stroke();
 
-      if (panelId === 'howto') {
-        this._renderHowToPlayContent(ctx, pr);
-      } else if (panelId === 'settings') {
-        this._renderSettingsContent(game, ctx, pr);
-      } else if (panelId === 'credits') {
+      if (panelId === 'credits') {
         this._renderCreditsContent(ctx, pr);
       }
 
@@ -823,218 +750,6 @@
       ctx.moveTo(pr.x + 64, pr.y + 96);
       ctx.lineTo(pr.x + pr.w - 64, pr.y + 96);
       ctx.stroke();
-      ctx.restore();
-    }
-
-    _renderHowToPlayContent(ctx, pr) {
-      this._renderPanelTitle(
-        ctx,
-        pr,
-        'HOW TO PLAY',
-        'Master the art of spectral weaving inside the starlit loft'
-      );
-
-      const cards = [
-        {
-          roman: 'I',
-          title: 'Explore the Loft',
-          body: [
-            'Click illuminated objects in the',
-            'weaving loft—the Celestial Loom,',
-            'Brass Spectroscope, and Cabinet.'
-          ]
-        },
-        {
-          roman: 'II',
-          title: 'Attune the Prism',
-          body: [
-            'Open the Brass Spectroscope and',
-            'rotate across 5 wavelengths',
-            '(415–650 nm) to reveal runes.'
-          ]
-        },
-        {
-          roman: 'III',
-          title: 'Harmonize Threads',
-          body: [
-            'Pluck the Loom or press 1–5 to',
-            'shift active warp resonance and',
-            'illuminate hidden tapestry light.'
-          ]
-        }
-      ];
-
-      const cardW = 212;
-      const cardH = 216;
-      const startX = pr.x + 48;
-      const cardY = pr.y + 124;
-
-      ctx.save();
-      for (let i = 0; i < cards.length; i += 1) {
-        const c = cards[i];
-        const x = startX + i * (cardW + 24);
-
-        this._roundRectPath(ctx, x, cardY, cardW, cardH, 10);
-        ctx.fillStyle = 'rgba(18, 32, 66, 0.65)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(212, 175, 90, 0.35)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        // Roman badge
-        ctx.fillStyle = 'rgba(212, 175, 90, 0.15)';
-        ctx.beginPath();
-        ctx.arc(x + cardW * 0.5, cardY + 34, 18, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = LS.CONFIG.PALETTE.antiqueGold;
-        ctx.stroke();
-
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = LS.CONFIG.PALETTE.antiqueGoldLight;
-        ctx.font = `700 15px ${LS.CONFIG.FONTS.display}`;
-        ctx.fillText(c.roman, x + cardW * 0.5, cardY + 35);
-
-        ctx.font = `600 16px ${LS.CONFIG.FONTS.display}`;
-        ctx.fillStyle = LS.CONFIG.PALETTE.ivory;
-        ctx.fillText(c.title, x + cardW * 0.5, cardY + 76);
-
-        ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
-        ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
-        for (let lineIdx = 0; lineIdx < c.body.length; lineIdx += 1) {
-          ctx.fillText(c.body[lineIdx], x + cardW * 0.5, cardY + 114 + lineIdx * 22);
-        }
-      }
-
-      // Keyboard Controls Strip
-      ctx.textAlign = 'center';
-      ctx.font = `500 13px ${LS.CONFIG.FONTS.mono}`;
-      ctx.fillStyle = LS.CONFIG.PALETTE.antiqueGoldLight;
-      ctx.fillText(
-        '[Click] Interact   ·   [1–5] Wavelength   ·   [S] Spectroscope   ·   [Esc / P] Pause',
-        pr.x + pr.w * 0.5,
-        pr.y + 394
-      );
-      ctx.restore();
-
-      this._panelBackBtn.label = 'Return to Menu';
-    }
-
-    _renderSettingsContent(game, ctx, pr) {
-      this._renderPanelTitle(
-        ctx,
-        pr,
-        'SETTINGS',
-        'Adjust audio synthesis, atmospheric particles, and prism defaults'
-      );
-
-      const w = this._settingsWidgets;
-      const bands = LS.CONFIG.SPECTRAL_BANDS;
-      const activeBand = bands[game.session.activeBandIndex];
-
-      const rows = [
-        { label: 'Harmonic Audio', y: 222 },
-        { label: 'Master Volume', y: 278 },
-        { label: 'Tapestry Particles', y: 332 },
-        { label: 'Telemetry Overlay', y: 388 },
-        { label: 'Default Wavelength', y: 444 }
-      ];
-
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = `600 16px ${LS.CONFIG.FONTS.display}`;
-      for (const row of rows) {
-        ctx.fillStyle = LS.CONFIG.PALETTE.ivory;
-        ctx.fillText(row.label, w.labelX, row.y + 19);
-      }
-      ctx.restore();
-
-      // 1. Audio Toggle
-      this._renderSettingPill(
-        ctx,
-        w.audioToggle,
-        game.audio.enabled ? 'Enabled  ·  On' : 'Muted  ·  Off',
-        game.audio.enabled
-      );
-
-      // 2. Volume Steps
-      for (const step of w.volumeSteps) {
-        const active = game.audio.masterVolume >= step.value - 0.05;
-        const h = step.hoverT;
-        ctx.save();
-        this._roundRectPath(ctx, step.x, step.y, step.w, step.h, 6);
-        ctx.fillStyle = active
-          ? 'rgba(212, 175, 90, 0.28)'
-          : `rgba(16, 28, 60, ${(0.75 + h * 0.2).toFixed(2)})`;
-        ctx.fill();
-        ctx.strokeStyle = active || h > 0.2 ? LS.CONFIG.PALETTE.antiqueGoldLight : 'rgba(212, 175, 90, 0.35)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        ctx.font = `600 12px ${LS.CONFIG.FONTS.mono}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = active ? LS.CONFIG.PALETTE.antiqueGoldLight : LS.CONFIG.PALETTE.mutedText;
-        ctx.fillText(`${Math.round(step.value * 100)}%`, step.x + step.w * 0.5, step.y + step.h * 0.5);
-        ctx.restore();
-      }
-
-      // 3. Particles Toggle
-      this._renderSettingPill(
-        ctx,
-        w.particlesToggle,
-        game.session.reducedParticles ? 'Reduced Motion' : 'Full Atmospheric',
-        !game.session.reducedParticles
-      );
-
-      // 4. Telemetry Toggle
-      this._renderSettingPill(
-        ctx,
-        w.telemetryToggle,
-        game.showTelemetry ? 'Visible (FPS & State)' : 'Hidden',
-        game.showTelemetry
-      );
-
-      // 5. Starting Wavelength Cycle
-      this._renderSettingPill(
-        ctx,
-        w.bandCycle,
-        `${activeBand.name} (${activeBand.wavelengthNm} nm)`,
-        true,
-        activeBand.color
-      );
-
-      this._panelBackBtn.label = 'Save & Return';
-    }
-
-    _renderSettingPill(ctx, rect, label, active, dotColor = null) {
-      const h = rect.hoverT;
-      ctx.save();
-      this._roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 8);
-      ctx.fillStyle = active ? 'rgba(28, 48, 94, 0.88)' : 'rgba(13, 22, 48, 0.85)';
-      ctx.fill();
-      ctx.strokeStyle =
-        h > 0.2
-          ? LS.CONFIG.PALETTE.antiqueGoldLight
-          : active
-            ? 'rgba(212, 175, 90, 0.72)'
-            : 'rgba(212, 175, 90, 0.34)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      if (dotColor) {
-        ctx.fillStyle = dotColor;
-        ctx.beginPath();
-        ctx.arc(rect.x + 22, rect.y + rect.h * 0.5, 6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.font = `500 14px ${LS.CONFIG.FONTS.ui}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = active ? LS.CONFIG.PALETTE.antiqueGoldLight : LS.CONFIG.PALETTE.ivory;
-      ctx.fillText(label, rect.x + rect.w * 0.5 + (dotColor ? 8 : 0), rect.y + rect.h * 0.5);
       ctx.restore();
     }
 

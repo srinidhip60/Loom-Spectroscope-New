@@ -2,19 +2,28 @@
   'use strict';
 
   /**
-   * Procedural Web Audio API sound synthesizer for loom chimes and UI feedback.
-   * Starts muted by default and unlocks safely on user interaction.
+   * Procedural Web Audio API synthesizer for Loom Spectroscope.
+   * Supports independent Sound Effects (SFX), Ambient Music pad,
+   * Master / SFX / Music volume controls, and safe browser autoplay unlock.
    */
   class AudioEngine {
     constructor() {
-      this.enabled = false;
+      this.soundEnabled = false;
+      this.musicEnabled = false;
       this.masterVolume = 0.85;
+      this.soundVolume = 0.9;
+      this.musicVolume = 0.6;
       this.ctx = null;
+      this._musicNodes = null;
     }
 
-    setMasterVolume(volume) {
-      this.masterVolume = Math.max(0.1, Math.min(1, Number(volume) || 0.85));
-      return this.masterVolume;
+    /** Backwards-compatible alias for soundEnabled. */
+    get enabled() {
+      return this.soundEnabled;
+    }
+
+    set enabled(val) {
+      this.soundEnabled = Boolean(val);
     }
 
     _ensureContext() {
@@ -38,17 +47,161 @@
       return this.ctx;
     }
 
-    setEnabled(next) {
-      this.enabled = Boolean(next);
-      if (this.enabled) {
+    /**
+     * Called on user interaction to unlock Web Audio and resume ambient music if enabled.
+     */
+    unlock() {
+      const ctx = this._ensureContext();
+      if (ctx && this.musicEnabled && !this._musicNodes) {
+        this._startMusicPad();
+      }
+    }
+
+    setSoundEnabled(next) {
+      this.soundEnabled = Boolean(next);
+      if (this.soundEnabled) {
         this._ensureContext();
         this.playSpectralChime(3, 0.08);
       }
-      return this.enabled;
+      return this.soundEnabled;
+    }
+
+    toggleSound() {
+      return this.setSoundEnabled(!this.soundEnabled);
+    }
+
+    setEnabled(next) {
+      return this.setSoundEnabled(next);
     }
 
     toggle() {
-      return this.setEnabled(!this.enabled);
+      return this.toggleSound();
+    }
+
+    setMusicEnabled(next, skipUnlock = false) {
+      this.musicEnabled = Boolean(next);
+      if (this.musicEnabled) {
+        if (!skipUnlock) {
+          this._ensureContext();
+          this._startMusicPad();
+        }
+      } else {
+        this._stopMusicPad();
+      }
+      return this.musicEnabled;
+    }
+
+    toggleMusic() {
+      return this.setMusicEnabled(!this.musicEnabled);
+    }
+
+    setMasterVolume(volume) {
+      this.masterVolume = Math.max(0, Math.min(1, Number(volume)));
+      this._updateMusicGain();
+      return this.masterVolume;
+    }
+
+    setSoundVolume(volume) {
+      this.soundVolume = Math.max(0, Math.min(1, Number(volume)));
+      return this.soundVolume;
+    }
+
+    setMusicVolume(volume) {
+      this.musicVolume = Math.max(0, Math.min(1, Number(volume)));
+      this._updateMusicGain();
+      return this.musicVolume;
+    }
+
+    _effectiveSfxGain(baseVolume) {
+      return Math.max(0.0001, baseVolume * this.masterVolume * this.soundVolume);
+    }
+
+    _effectiveMusicGain() {
+      return Math.max(0.0001, 0.055 * this.masterVolume * this.musicVolume);
+    }
+
+    _startMusicPad() {
+      if (!this.musicEnabled || this._musicNodes) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const masterGain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(520, ctx.currentTime);
+
+        const targetGain = this._effectiveMusicGain();
+        masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        masterGain.gain.exponentialRampToValueAtTime(targetGain, ctx.currentTime + 1.2);
+
+        // Warm starlit fifths + ninth chord (A2, E3, B3)
+        const freqs = [110.0, 164.81, 246.94];
+        const oscs = freqs.map((f, idx) => {
+          const osc = ctx.createOscillator();
+          osc.type = idx === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(f, ctx.currentTime);
+
+          const voiceGain = ctx.createGain();
+          voiceGain.gain.setValueAtTime(idx === 0 ? 0.5 : 0.25, ctx.currentTime);
+          osc.connect(voiceGain);
+          voiceGain.connect(filter);
+          osc.start();
+          return osc;
+        });
+
+        // Slow LFO breathing modulation on filter cutoff
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(0.14, ctx.currentTime);
+        lfoGain.gain.setValueAtTime(160, ctx.currentTime);
+        lfo.connect(lfoGain);
+        lfoGain.connect(filter.frequency);
+        lfo.start();
+
+        filter.connect(masterGain);
+        masterGain.connect(ctx.destination);
+
+        this._musicNodes = { oscs, lfo, masterGain, filter };
+      } catch (_err) {
+        this._musicNodes = null;
+      }
+    }
+
+    _updateMusicGain() {
+      if (!this._musicNodes || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const g = this._musicNodes.masterGain.gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(
+        this.musicEnabled ? this._effectiveMusicGain() : 0.0001,
+        now,
+        0.08
+      );
+    }
+
+    _stopMusicPad() {
+      if (!this._musicNodes) return;
+      const nodes = this._musicNodes;
+      this._musicNodes = null;
+
+      try {
+        const now = this.ctx ? this.ctx.currentTime : 0;
+        nodes.masterGain.gain.cancelScheduledValues(now);
+        nodes.masterGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        setTimeout(() => {
+          try {
+            nodes.oscs.forEach((o) => o.stop());
+            nodes.lfo.stop();
+            nodes.masterGain.disconnect();
+          } catch (_e) {
+            // Ignore cleanup errors
+          }
+        }, 280);
+      } catch (_err) {
+        // Ignore cleanup errors
+      }
     }
 
     /**
@@ -57,7 +210,7 @@
      * @param {number} [volume=0.11]
      */
     playSpectralChime(bandIndex, volume = 0.11) {
-      if (!this.enabled) return;
+      if (!this.soundEnabled) return;
       const ctx = this._ensureContext();
       if (!ctx) return;
 
@@ -75,7 +228,7 @@
       oscHarmonic.type = 'triangle';
       oscHarmonic.frequency.setValueAtTime(band.freqHz * 2, now);
 
-      const effectiveVol = Math.max(0.001, volume * this.masterVolume);
+      const effectiveVol = this._effectiveSfxGain(volume);
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.exponentialRampToValueAtTime(effectiveVol, now + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
@@ -98,7 +251,7 @@
      * Play a soft wooden loom shuttle click.
      */
     playShuttleClick() {
-      if (!this.enabled) return;
+      if (!this.soundEnabled) return;
       const ctx = this._ensureContext();
       if (!ctx) return;
 
@@ -110,7 +263,7 @@
       osc.frequency.setValueAtTime(190, now);
       osc.frequency.exponentialRampToValueAtTime(92, now + 0.08);
 
-      const effectiveVol = Math.max(0.001, 0.09 * this.masterVolume);
+      const effectiveVol = this._effectiveSfxGain(0.09);
       gain.gain.setValueAtTime(0.001, now);
       gain.gain.exponentialRampToValueAtTime(effectiveVol, now + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
@@ -122,10 +275,10 @@
     }
 
     /**
-     * Play a delicate antique-bell tick when hovering or focusing menu buttons.
+     * Play a delicate antique-bell tick when hovering or focusing UI controls.
      */
     playMenuHover() {
-      if (!this.enabled) return;
+      if (!this.soundEnabled) return;
       const ctx = this._ensureContext();
       if (!ctx) return;
 
@@ -137,7 +290,7 @@
       osc.frequency.setValueAtTime(660, now);
       osc.frequency.exponentialRampToValueAtTime(740, now + 0.05);
 
-      const vol = Math.max(0.001, 0.032 * this.masterVolume);
+      const vol = this._effectiveSfxGain(0.032);
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
