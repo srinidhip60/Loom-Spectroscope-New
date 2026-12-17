@@ -30,6 +30,8 @@
         currentLevelNumber: 1,
         unlockedLevelMax: 1,
         completedLevels: new Set(),
+        levelStars: {},
+        levelHighScores: {},
         score: 0,
         attempts: 0,
         levelAttempts: 0,
@@ -240,12 +242,6 @@
         const raw = window.localStorage.getItem(this._storageKey);
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        if (typeof parsed.unlockedLevelMax === 'number') {
-          this.session.unlockedLevelMax = Math.max(
-            1,
-            Math.min(LS.CONFIG.LEVELS.length, parsed.unlockedLevelMax)
-          );
-        }
         if (Array.isArray(parsed.completedLevels)) {
           this.session.completedLevels = new Set(
             parsed.completedLevels.filter(
@@ -253,7 +249,57 @@
             )
           );
         }
-        if (typeof parsed.score === 'number' && parsed.score >= 0) {
+        // Sequential unlock rule: Level 1 always unlocked; Level N+1 requires Level N completed
+        let sequentialMax = 1;
+        while (
+          sequentialMax < LS.CONFIG.LEVELS.length &&
+          this.session.completedLevels.has(sequentialMax)
+        ) {
+          sequentialMax += 1;
+        }
+        if (typeof parsed.unlockedLevelMax === 'number') {
+          this.session.unlockedLevelMax = Math.max(
+            1,
+            Math.min(sequentialMax, Math.floor(parsed.unlockedLevelMax))
+          );
+          if (this.session.completedLevels.has(sequentialMax - 1)) {
+            this.session.unlockedLevelMax = sequentialMax;
+          }
+        } else {
+          this.session.unlockedLevelMax = sequentialMax;
+        }
+
+        if (parsed.levelStars && typeof parsed.levelStars === 'object') {
+          for (const lvl of LS.CONFIG.LEVELS) {
+            const val = Number(parsed.levelStars[lvl.number]);
+            if (Number.isFinite(val) && val >= 0) {
+              this.session.levelStars[lvl.number] = Math.max(0, Math.min(3, Math.floor(val)));
+            }
+          }
+        }
+
+        if (parsed.levelHighScores && typeof parsed.levelHighScores === 'object') {
+          for (const lvl of LS.CONFIG.LEVELS) {
+            const val = Number(parsed.levelHighScores[lvl.number]);
+            if (Number.isFinite(val) && val >= 0) {
+              this.session.levelHighScores[lvl.number] = Math.floor(val);
+            }
+          }
+        }
+
+        if (typeof parsed.currentLevelNumber === 'number') {
+          const restored = Math.max(1, Math.min(this.session.unlockedLevelMax, Math.floor(parsed.currentLevelNumber)));
+          this.session.currentLevelNumber = restored;
+          const restoredLvl = this.getCurrentLevel();
+          this.session.maxAttempts = restoredLvl.maxAttempts || 6;
+          this.session.attemptsRemaining = this.session.maxAttempts;
+          this.session.activeBandIndex = restoredLvl.targetBandIndex;
+        }
+
+        const highScoreSum = this.getSavedTotalScore();
+        if (highScoreSum > 0) {
+          this.session.score = highScoreSum;
+        } else if (typeof parsed.score === 'number' && parsed.score >= 0) {
           this.session.score = Math.floor(parsed.score);
         }
         if (typeof parsed.attempts === 'number' && parsed.attempts >= 0) {
@@ -266,16 +312,47 @@
 
     _saveProgress() {
       try {
+        const highScoreSum = this.getSavedTotalScore();
+        const persistedScore = highScoreSum > 0 || this.session.completedLevels.size > 0
+          ? highScoreSum
+          : this.session.score;
         const payload = {
+          currentLevelNumber: this.session.currentLevelNumber,
           unlockedLevelMax: this.session.unlockedLevelMax,
-          completedLevels: Array.from(this.session.completedLevels),
-          score: this.session.score,
+          completedLevels: Array.from(this.session.completedLevels).sort((a, b) => a - b),
+          levelStars: this.session.levelStars,
+          levelHighScores: this.session.levelHighScores,
+          score: persistedScore,
           attempts: this.session.attempts
         };
         window.localStorage.setItem(this._storageKey, JSON.stringify(payload));
       } catch (_err) {
         // Ignore storage errors in restricted contexts
       }
+    }
+
+    getLevelStars(levelNumber) {
+      return this.session.levelStars[levelNumber] || 0;
+    }
+
+    getLevelHighScore(levelNumber) {
+      return this.session.levelHighScores[levelNumber] || 0;
+    }
+
+    getTotalStars() {
+      let total = 0;
+      for (const lvl of LS.CONFIG.LEVELS) {
+        total += this.getLevelStars(lvl.number);
+      }
+      return total;
+    }
+
+    getSavedTotalScore() {
+      let total = 0;
+      for (const lvl of LS.CONFIG.LEVELS) {
+        total += this.getLevelHighScore(lvl.number);
+      }
+      return total;
     }
 
     getCurrentLevel() {
@@ -307,10 +384,10 @@
 
     getLevelProgressRatio() {
       const lvl = this.getCurrentLevel();
-      if (this.isLevelCompleted(lvl.number)) return 1.0;
       if (this.spectroscopeSystem && this.states.currentName === 'spectroscope') {
         return this.spectroscopeSystem.getProgressRatio(this);
       }
+      if (this.isLevelCompleted(lvl.number)) return 1.0;
       if (this.session.activeBandIndex === lvl.targetBandIndex) return 0.5;
       if (this.session.levelAttempts > 0) return 0.25;
       return 0.05;
@@ -322,10 +399,12 @@
       this.session.levelAttempts = 0;
       this.session.levelResonancePoints = 0;
       this.session.lastVictoryBreakdown = null;
+      this.session.score = this.getSavedTotalScore();
       const lvl = this.getCurrentLevel();
       this.session.maxAttempts = lvl.maxAttempts || 6;
       this.session.attemptsRemaining = this.session.maxAttempts;
       this.session.activeBandIndex = lvl.targetBandIndex;
+      this._saveProgress();
       this.audio.playSpectralChime(this.session.activeBandIndex, 0.12);
       this.states.change('spectroscope');
     }
@@ -335,8 +414,7 @@
       this.session.levelResonancePoints += points;
       const lvl = this.getCurrentLevel();
       if (!this.isLevelCompleted(lvl.number)) {
-        this.session.score += points;
-        this._saveProgress();
+        this.session.score = this.getSavedTotalScore() + this.session.levelResonancePoints;
       }
     }
 
@@ -374,9 +452,13 @@
             ? 2
             : 1;
 
-      if (firstTime) {
-        this.session.score += completionBonus;
-      }
+      const prevBestScore = this.getLevelHighScore(levelNumber);
+      const prevBestStars = this.getLevelStars(levelNumber);
+      const isNewBest = totalLevelScore > prevBestScore;
+
+      this.session.levelHighScores[levelNumber] = Math.max(prevBestScore, totalLevelScore);
+      this.session.levelStars[levelNumber] = Math.max(prevBestStars, stars);
+      this.session.score = this.getSavedTotalScore();
 
       this.session.lastVictoryBreakdown = {
         levelNumber,
@@ -385,7 +467,10 @@
         attemptsBonus,
         efficiencyBonus,
         totalLevelScore,
+        bestScore: this.session.levelHighScores[levelNumber],
+        isNewBest,
         stars,
+        bestStars: this.session.levelStars[levelNumber],
         shotsFired: this.session.levelAttempts,
         attemptsRemaining: remAtt,
         maxAttempts: maxAtt,
@@ -400,11 +485,16 @@
       this.session.currentLevelNumber = 1;
       this.session.unlockedLevelMax = 1;
       this.session.completedLevels.clear();
+      this.session.levelStars = {};
+      this.session.levelHighScores = {};
       this.session.score = 0;
       this.session.attempts = 0;
       this.session.levelAttempts = 0;
+      this.session.levelResonancePoints = 0;
+      this.session.lastVictoryBreakdown = null;
       this.session.maxAttempts = LS.CONFIG.LEVELS[0].maxAttempts || 6;
       this.session.attemptsRemaining = this.session.maxAttempts;
+      this.session.activeBandIndex = LS.CONFIG.LEVELS[0].targetBandIndex;
       this._saveProgress();
     }
 

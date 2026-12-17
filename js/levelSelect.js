@@ -55,16 +55,27 @@
         hoverT: 0,
         sheen: -0.4
       };
+      this._endingBtn = {
+        id: 'ending',
+        label: '★ Grand Ending',
+        x: 812,
+        y: 626,
+        w: 176,
+        h: 46,
+        hoverT: 0,
+        sheen: -0.4
+      };
+      this._mapBar = { x: 350, y: 90, w: 580 };
     }
 
     _createCardRects() {
       const levels = LS.CONFIG.LEVELS;
       const cardW = 212;
-      const cardH = 354;
+      const cardH = 370;
       const gap = 22;
       const totalW = levels.length * cardW + (levels.length - 1) * gap;
       const startX = (this.width - totalW) * 0.5;
-      const y = 166;
+      const y = 160;
 
       return levels.map((lvl, idx) => ({
         level: lvl,
@@ -185,7 +196,16 @@
         }
       }
 
-      // Hit-test the 5 cards
+      // Hit-test the 5 Progress Map nodes & 5 cards
+      let hoveredMapNode = -1;
+      for (let i = 0; i < 5; i += 1) {
+        const nx = this._mapBar.x + (i / 4) * this._mapBar.w;
+        if (input.isPointerInRect(nx - 26, this._mapBar.y - 22, 52, 46)) {
+          hoveredMapNode = i;
+          break;
+        }
+      }
+
       let nextHovered = -1;
       for (let i = 0; i < this._cards.length; i += 1) {
         const card = this._cards[i];
@@ -203,7 +223,7 @@
       // Animate per-card transitions
       for (let i = 0; i < this._cards.length; i += 1) {
         const card = this._cards[i];
-        const isHovered = this.hoveredIndex === i;
+        const isHovered = this.hoveredIndex === i || hoveredMapNode === i;
         const isSelected = this.selectedIndex === i;
 
         card.hoverT += ((isHovered ? 1 : 0) - card.hoverT) * Math.min(1, dt * 10);
@@ -220,17 +240,26 @@
 
       // Hit-test footer buttons
       const hasProgress = game.session.unlockedLevelMax > 1 || game.session.completedLevels.size > 0;
+      const showEnding = game.isLevelCompleted(LS.CONFIG.LEVELS.length);
       const hoverBack = input.isPointerInRect(this._backBtn.x, this._backBtn.y, this._backBtn.w, this._backBtn.h);
       const hoverPlay = input.isPointerInRect(this._playBtn.x, this._playBtn.y, this._playBtn.w, this._playBtn.h);
       const hoverReset =
         hasProgress &&
         input.isPointerInRect(this._resetBtn.x, this._resetBtn.y, this._resetBtn.w, this._resetBtn.h);
+      const hoverEnding =
+        showEnding &&
+        input.isPointerInRect(this._endingBtn.x, this._endingBtn.y, this._endingBtn.w, this._endingBtn.h);
 
       this._animateBtn(this._backBtn, hoverBack, dt);
       this._animateBtn(this._playBtn, hoverPlay, dt);
       this._animateBtn(this._resetBtn, hoverReset, dt);
+      this._animateBtn(this._endingBtn, hoverEnding, dt);
 
-      game.setCursor(this.hoveredIndex !== -1 || hoverBack || hoverPlay || hoverReset ? 'pointer' : 'default');
+      game.setCursor(
+        this.hoveredIndex !== -1 || hoveredMapNode !== -1 || hoverBack || hoverPlay || hoverReset || hoverEnding
+          ? 'pointer'
+          : 'default'
+      );
 
       // Keyboard Enter / Space launches selected level
       if (input.wasKeyPressed('Enter') || input.wasKeyPressed('Space')) {
@@ -249,11 +278,29 @@
           this._launchOrShake(game, this.selectedIndex);
           return;
         }
+        if (hoverEnding) {
+          game.audio.playSpectralChime(4, 0.12);
+          game.states.change('ending');
+          return;
+        }
         if (hoverReset) {
           game.resetProgress();
           this.selectedIndex = 0;
           game.audio.playShuttleClick();
-          this._showStatus('Chapter progress reset. Level 1: The First Spectrum is ready.');
+          this._showStatus('Progress cleared. Level 1: The First Spectrum is unlocked.');
+          return;
+        }
+        if (hoveredMapNode !== -1) {
+          if (this.selectedIndex === hoveredMapNode) {
+            this._launchOrShake(game, hoveredMapNode);
+          } else {
+            this._selectCard(game, hoveredMapNode);
+            const mapLvl = this._cards[hoveredMapNode].level;
+            if (!game.isLevelUnlocked(mapLvl.number)) {
+              this._cards[hoveredMapNode].shakeT = 1;
+              this._showStatus(`Level ${mapLvl.number} is locked — complete Level ${mapLvl.number - 1} to unlock.`);
+            }
+          }
           return;
         }
         if (this.hoveredIndex !== -1) {
@@ -371,35 +418,41 @@
       const P = LS.CONFIG.PALETTE;
       const completedCount = game.session.completedLevels.size;
       const unlockedCount = game.session.unlockedLevelMax;
+      const totalStars = game.getTotalStars();
+      const totalHighScore = game.getSavedTotalScore();
 
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = P.antiqueGoldLight;
-      ctx.font = `700 32px ${LS.CONFIG.FONTS.display}`;
+      ctx.font = `700 30px ${LS.CONFIG.FONTS.display}`;
       ctx.shadowColor = 'rgba(229, 189, 103, 0.32)';
       ctx.shadowBlur = 16;
-      ctx.fillText('CHAPTER SELECTION', cx, 66);
+      ctx.fillText('CHAPTER SELECTION · PROGRESS MAP', cx, 48);
       ctx.shadowBlur = 0;
 
-      // Global Progress Bar + 5 Chapter Pips
-      const barW = 380;
-      const barX = cx - barW * 0.5;
-      const barY = 100;
+      // Interactive 5-Chapter Loom Progress Map
+      const barW = this._mapBar.w;
+      const barX = this._mapBar.x;
+      const barY = this._mapBar.y;
 
-      // Background track
-      ctx.strokeStyle = 'rgba(212, 175, 90, 0.25)';
+      // Background constellation track
+      ctx.strokeStyle = 'rgba(212, 175, 90, 0.24)';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(barX, barY);
       ctx.lineTo(barX + barW, barY);
       ctx.stroke();
 
-      // Completed progress track
-      const fillRatio = Math.max(0, Math.min(1, completedCount / 4));
-      if (completedCount > 0) {
+      // Lit spectral bridge along unlocked/completed segments
+      const progressSteps = Math.max(0, unlockedCount - 1);
+      if (progressSteps > 0 || completedCount > 0) {
+        const fillRatio = Math.max(0, Math.min(1, Math.max(progressSteps, completedCount) / 4));
         const progGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
-        progGrad.addColorStop(0, '#f6df9d');
-        progGrad.addColorStop(1, '#72e6ff');
+        progGrad.addColorStop(0, '#ff5d7a');
+        progGrad.addColorStop(0.28, '#ffbe55');
+        progGrad.addColorStop(0.54, '#5ce6a0');
+        progGrad.addColorStop(0.78, '#59c3ff');
+        progGrad.addColorStop(1, '#b785ff');
         ctx.strokeStyle = progGrad;
         ctx.lineWidth = 3.5;
         ctx.beginPath();
@@ -408,36 +461,54 @@
         ctx.stroke();
       }
 
-      // 5 Chapter Nodes along the progress bar
+      // 5 Interactive Chapter Map Nodes + Earned Mini-Stars
       for (let i = 0; i < 5; i += 1) {
-        const lvlNum = i + 1;
+        const lvl = LS.CONFIG.LEVELS[i];
+        const lvlNum = lvl.number;
+        const band = LS.CONFIG.SPECTRAL_BANDS[lvl.targetBandIndex];
         const nx = barX + (i / 4) * barW;
         const unlocked = game.isLevelUnlocked(lvlNum);
         const completed = game.isLevelCompleted(lvlNum);
         const selected = this.selectedIndex === i;
+        const stars = game.getLevelStars(lvlNum);
+
+        if (selected) {
+          ctx.fillStyle = band.glow.replace('0.45', '0.32');
+          ctx.beginPath();
+          ctx.arc(nx, barY, 17, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         ctx.beginPath();
-        ctx.arc(nx, barY, selected ? 9 : 7, 0, Math.PI * 2);
-        if (completed) {
-          ctx.fillStyle = P.antiqueGoldLight;
-        } else if (unlocked) {
-          ctx.fillStyle = '#1b3166';
-        } else {
-          ctx.fillStyle = '#0a1124';
-        }
+        ctx.arc(nx, barY, selected ? 11.5 : 9.5, 0, Math.PI * 2);
+        ctx.fillStyle = completed ? P.antiqueGoldLight : unlocked ? '#1b3166' : '#091022';
         ctx.fill();
 
         ctx.lineWidth = selected ? 2.2 : 1.4;
-        ctx.strokeStyle = completed || unlocked ? P.antiqueGoldLight : 'rgba(174, 183, 207, 0.35)';
+        ctx.strokeStyle = completed
+          ? '#ffffff'
+          : unlocked
+            ? band.color
+            : 'rgba(174, 183, 207, 0.32)';
         ctx.stroke();
+
+        ctx.font = `700 9.5px ${LS.CONFIG.FONTS.mono}`;
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = completed ? '#071024' : unlocked ? P.ivory : 'rgba(174, 183, 207, 0.5)';
+        ctx.fillText(`0${lvlNum}`, nx, barY + 0.5);
+
+        // Mini star trio below each map node
+        for (let s = 0; s < 3; s += 1) {
+          this._drawMiniStar(ctx, nx + (s - 1) * 9.5, barY + 20, 3.8, s < stars, P);
+        }
       }
 
-      ctx.font = `500 13px ${LS.CONFIG.FONTS.ui}`;
+      ctx.font = `500 12.5px ${LS.CONFIG.FONTS.mono}`;
       ctx.fillStyle = P.mutedText;
       ctx.fillText(
-        `${unlockedCount} / 5 Chapters Unlocked   ·   ${completedCount} / 5 Woven`,
+        `${unlockedCount}/5 UNLOCKED  ·  ${completedCount}/5 WOVEN  ·  ${totalStars}/15 ★  ·  BEST SCORE: ${totalHighScore}`,
         cx,
-        132
+        136
       );
       ctx.restore();
     }
@@ -530,17 +601,17 @@
       ctx.textAlign = 'center';
       ctx.font = `600 12px ${LS.CONFIG.FONTS.mono}`;
       ctx.fillStyle = unlocked ? P.antiqueGoldLight : 'rgba(174, 183, 207, 0.48)';
-      ctx.fillText(`LEVEL 0${lvl.number}`, 0, y + 32);
+      ctx.fillText(`LEVEL 0${lvl.number}`, 0, y + 28);
 
       // Divider micro-line
       ctx.strokeStyle = unlocked ? 'rgba(212, 175, 90, 0.32)' : 'rgba(120, 134, 168, 0.18)';
       ctx.beginPath();
-      ctx.moveTo(-42, y + 44);
-      ctx.lineTo(42, y + 44);
+      ctx.moveTo(-42, y + 40);
+      ctx.lineTo(42, y + 40);
       ctx.stroke();
 
       // 2. Unique Level Icon (dimmed + padlock if locked)
-      const iconCy = y + 114;
+      const iconCy = y + 102;
       this._renderLevelIcon(ctx, lvl.icon, 0, iconCy, band, unlocked, isSelected);
       if (!unlocked) {
         this._renderPadlockBadge(ctx, 0, iconCy);
@@ -549,18 +620,18 @@
       // 3. Level Name (clean wrapped lines)
       ctx.font = `700 17px ${LS.CONFIG.FONTS.display}`;
       ctx.fillStyle = unlocked ? P.ivory : 'rgba(174, 183, 207, 0.55)';
-      this._drawWrappedCenteredText(ctx, lvl.title, 0, y + 190, w - 30, 22);
+      this._drawWrappedCenteredText(ctx, lvl.title, 0, y + 174, w - 30, 22);
 
       // 4. Difficulty Label & Pips
       ctx.font = `500 12px ${LS.CONFIG.FONTS.ui}`;
       ctx.fillStyle = unlocked ? P.antiqueGold : 'rgba(150, 162, 192, 0.45)';
-      ctx.fillText(`Difficulty: ${lvl.difficulty}`, 0, y + 244);
+      ctx.fillText(`Difficulty: ${lvl.difficulty}`, 0, y + 225);
 
       const pipGap = 16;
       const pipStartX = -((5 - 1) * pipGap) * 0.5;
       for (let p = 0; p < 5; p += 1) {
         const px = pipStartX + p * pipGap;
-        const py = y + 264;
+        const py = y + 244;
         const filled = p < lvl.difficultyLevel;
         ctx.beginPath();
         ctx.moveTo(px, py - 5);
@@ -579,9 +650,27 @@
         }
       }
 
-      // 5. Card Progress Bar & Lock/Unlock Status Pill
+      // 4b. Earned Performance Stars + Highest Score
+      const stars = game.getLevelStars(lvl.number);
+      const bestScore = game.getLevelHighScore(lvl.number);
+      for (let s = 0; s < 3; s += 1) {
+        this._drawMiniStar(ctx, (s - 1) * 20, y + 271, 7.2, s < stars && unlocked, P);
+      }
+      ctx.font = `600 11px ${LS.CONFIG.FONTS.mono}`;
+      ctx.fillStyle = completed
+        ? '#72e6ff'
+        : unlocked
+          ? P.mutedText
+          : 'rgba(150, 162, 192, 0.38)';
+      ctx.fillText(
+        bestScore > 0 ? `BEST SCORE: ${bestScore}` : unlocked ? 'HIGH: UNRECORDED' : 'CLEAR PREV. CHAPTER',
+        0,
+        y + 294
+      );
+
+      // 5. Card Progress Bar & Lock/Unlock/Replay Status Pill
       const progW = 148;
-      const progY = y + 296;
+      const progY = y + 311;
       this._roundRectPath(ctx, -progW * 0.5, progY, progW, 6, 3);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.fill();
@@ -597,9 +686,9 @@
       }
 
       // Status Badge
-      const pillW = 132;
+      const pillW = 136;
       const pillH = 26;
-      const pillY = y + 314;
+      const pillY = y + 329;
       this._roundRectPath(ctx, -pillW * 0.5, pillY, pillW, pillH, 13);
       if (!unlocked) {
         ctx.fillStyle = 'rgba(12, 18, 36, 0.9)';
@@ -620,7 +709,7 @@
         ctx.fillStyle = P.antiqueGoldLight;
         ctx.font = `600 11px ${LS.CONFIG.FONTS.mono}`;
         ctx.textBaseline = 'middle';
-        ctx.fillText('✓ WOVEN · 100%', 0, pillY + pillH * 0.5 + 0.5);
+        ctx.fillText(`✓ REPLAY · ${stars}/3★`, 0, pillY + pillH * 0.5 + 0.5);
       } else {
         ctx.fillStyle = isSelected ? 'rgba(28, 52, 102, 0.95)' : 'rgba(18, 32, 68, 0.88)';
         ctx.fill();
@@ -860,15 +949,43 @@
     _renderActionBar(game, ctx) {
       const selectedLvl = this._cards[this.selectedIndex].level;
       const unlocked = game.isLevelUnlocked(selectedLvl.number);
+      const completed = game.isLevelCompleted(selectedLvl.number);
       const hasProgress = game.session.unlockedLevelMax > 1 || game.session.completedLevels.size > 0;
+      const showEnding = game.isLevelCompleted(LS.CONFIG.LEVELS.length);
 
-      this._playBtn.label = unlocked
-        ? `Enter Level ${selectedLvl.number}`
-        : `Level ${selectedLvl.number} Locked`;
+      this._playBtn.label = !unlocked
+        ? `Level ${selectedLvl.number} Locked`
+        : completed
+          ? `Replay Level ${selectedLvl.number}`
+          : `Enter Level ${selectedLvl.number}`;
 
       this._drawFooterButton(ctx, this._backBtn, true, false);
       this._drawFooterButton(ctx, this._playBtn, unlocked, true);
+      if (showEnding) {
+        this._drawFooterButton(ctx, this._endingBtn, true, false);
+      }
       this._drawFooterButton(ctx, this._resetBtn, hasProgress, false);
+    }
+
+    _drawMiniStar(ctx, cx, cy, r, lit, P) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const rad = i % 2 === 0 ? r : r * 0.44;
+        const a = (i / 10) * Math.PI * 2 - Math.PI * 0.5;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = lit ? P.antiqueGoldLight : 'rgba(20, 32, 64, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = lit ? '#ffffff' : 'rgba(212, 175, 90, 0.34)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
     }
 
     _drawFooterButton(ctx, btn, enabled, primary) {

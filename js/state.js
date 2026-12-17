@@ -388,12 +388,18 @@
   class PauseState {
     enter(game, params) {
       this.returnTo = params.returnTo || 'loft';
-      this.resumeBtn = { x: 495, y: 242, w: 290, h: 42 };
-      this.chaptersBtn = { x: 495, y: 294, w: 290, h: 42 };
-      this.settingsBtn = { x: 495, y: 346, w: 290, h: 42 };
-      this.howToBtn = { x: 495, y: 398, w: 290, h: 42 };
-      this.titleBtn = { x: 495, y: 450, w: 290, h: 42 };
+      const hasReplay = this.returnTo === 'spectroscope';
+      const startY = hasReplay ? 226 : 242;
+      const step = 48;
+      this.resumeBtn = { x: 495, y: startY, w: 290, h: 40 };
+      this.replayBtn = hasReplay ? { x: 495, y: startY + step, w: 290, h: 40 } : null;
+      const offset = hasReplay ? step * 2 : step;
+      this.chaptersBtn = { x: 495, y: startY + offset, w: 290, h: 40 };
+      this.settingsBtn = { x: 495, y: startY + offset + step, w: 290, h: 40 };
+      this.howToBtn = { x: 495, y: startY + offset + step * 2, w: 290, h: 40 };
+      this.titleBtn = { x: 495, y: startY + offset + step * 3, w: 290, h: 40 };
       this.hoveredResume = false;
+      this.hoveredReplay = false;
       this.hoveredChapters = false;
       this.hoveredSettings = false;
       this.hoveredHowTo = false;
@@ -409,6 +415,10 @@
         game.states.change(this.returnTo);
         return;
       }
+      if (this.replayBtn && input.wasKeyPressed('KeyR')) {
+        game.startLevel(game.getCurrentLevel().number);
+        return;
+      }
 
       this.hoveredResume = input.isPointerInRect(
         this.resumeBtn.x,
@@ -416,6 +426,14 @@
         this.resumeBtn.w,
         this.resumeBtn.h
       );
+      this.hoveredReplay =
+        Boolean(this.replayBtn) &&
+        input.isPointerInRect(
+          this.replayBtn.x,
+          this.replayBtn.y,
+          this.replayBtn.w,
+          this.replayBtn.h
+        );
       this.hoveredChapters = input.isPointerInRect(
         this.chaptersBtn.x,
         this.chaptersBtn.y,
@@ -442,6 +460,7 @@
       );
       game.setCursor(
         this.hoveredResume ||
+          this.hoveredReplay ||
           this.hoveredChapters ||
           this.hoveredSettings ||
           this.hoveredHowTo ||
@@ -454,6 +473,8 @@
         if (this.hoveredResume) {
           game.audio.playShuttleClick();
           game.states.change(this.returnTo);
+        } else if (this.hoveredReplay) {
+          game.startLevel(game.getCurrentLevel().number);
         } else if (this.hoveredChapters) {
           game.audio.playShuttleClick();
           game.states.change('levelSelect');
@@ -477,20 +498,24 @@
       ctx.fillStyle = 'rgba(8, 6, 18, 0.72)';
       ctx.fillRect(0, 0, LS.CONFIG.VIRTUAL_WIDTH, LS.CONFIG.VIRTUAL_HEIGHT);
 
-      drawGlassPanel(ctx, 415, 148, 450, 420, 'rgba(243, 210, 134, 0.5)');
+      const hasReplay = Boolean(this.replayBtn);
+      drawGlassPanel(ctx, 415, hasReplay ? 134 : 148, 450, hasReplay ? 452 : 420, 'rgba(243, 210, 134, 0.5)');
 
       ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
       ctx.font = `700 30px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('LOFT PAUSED', 640, 204);
+      ctx.fillText('LOFT PAUSED', 640, hasReplay ? 188 : 204);
 
       ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
       ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Shortcuts: [O] Settings · [M] Sound · [B] Music · [F] Fullscreen', 640, 532);
+      ctx.fillText('Shortcuts: [O] Settings · [M] Sound · [B] Music · [F] Fullscreen', 640, hasReplay ? 558 : 532);
       ctx.restore();
 
       drawButton(ctx, this.resumeBtn, 'Resume Exploration', this.hoveredResume, activeBand.color);
+      if (this.replayBtn) {
+        drawButton(ctx, this.replayBtn, 'Replay Current Level [R]', this.hoveredReplay, LS.CONFIG.PALETTE.antiqueGoldLight);
+      }
       drawButton(ctx, this.chaptersBtn, 'Chapter Selection', this.hoveredChapters, activeBand.color);
       drawButton(ctx, this.settingsBtn, 'Settings', this.hoveredSettings, activeBand.color);
       drawButton(ctx, this.howToBtn, 'How to Play', this.hoveredHowTo, activeBand.color);

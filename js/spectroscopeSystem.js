@@ -154,8 +154,8 @@
       this.bands = [];
       this.sparks = [];
       this.rings = [];
-      this.levelCompleted = game.isLevelCompleted(lvl.number);
-      this.lockManager.loadForLevel(lvl, this.levelCompleted, this.spectrumBar);
+      this.levelCompleted = false;
+      this.lockManager.loadForLevel(lvl, false, this.spectrumBar);
       this.warpManager.loadForLevel(lvl);
       this.shieldFlash = 0;
       this.failureFlash = 0;
@@ -364,6 +364,10 @@
       if (input.wasKeyPressed('KeyL')) {
         game.audio.playShuttleClick();
         game.states.change('loft');
+        return;
+      }
+      if (input.wasKeyPressed('KeyR')) {
+        game.startLevel(game.getCurrentLevel().number);
         return;
       }
 
@@ -2494,7 +2498,12 @@
       ctx.textAlign = 'left';
       ctx.font = `700 16px ${LS.CONFIG.FONTS.display}`;
       ctx.fillStyle = P.antiqueGoldLight;
-      ctx.fillText(breakdown.isReplay ? 'REPLAY SCORE' : 'LEVEL SCORE EARNED', bx + 20, by + 162);
+      const scoreTitle = breakdown.isReplay
+        ? breakdown.isNewBest
+          ? 'REPLAY SCORE · NEW BEST!'
+          : `REPLAY SCORE (BEST: ${breakdown.bestScore || breakdown.totalLevelScore})`
+        : 'LEVEL SCORE EARNED';
+      ctx.fillText(scoreTitle, bx + 20, by + 162);
 
       ctx.textAlign = 'right';
       ctx.font = `700 20px ${LS.CONFIG.FONTS.mono}`;
@@ -2503,10 +2512,11 @@
       ctx.textAlign = 'center';
       ctx.font = `500 12.5px ${LS.CONFIG.FONTS.mono}`;
       ctx.fillStyle = '#72e6ff';
+      const bestStars = breakdown.bestStars || breakdown.stars;
       const nextText =
         lvl.number < LS.CONFIG.LEVELS.length
-          ? `TOTAL ADVENTURE SCORE: ${game.session.score}   ·   LEVEL 0${lvl.number + 1} UNLOCKED!`
-          : `TOTAL ADVENTURE SCORE: ${game.session.score}   ·   ALL CHAPTERS MASTERED!`;
+          ? `TOTAL SCORE: ${game.session.score}   ·   BEST: ${bestStars}★   ·   LEVEL 0${lvl.number + 1} READY!`
+          : `TOTAL SCORE: ${game.session.score}   ·   BEST: ${bestStars}★   ·   ALL CHAPTERS MASTERED!`;
       ctx.fillText(nextText, cx, py + 372);
       ctx.restore();
 
