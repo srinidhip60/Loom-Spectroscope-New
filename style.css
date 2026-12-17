@@ -3,17 +3,17 @@
    ========================================================================== */
 
 :root {
-  --bg-abyss: #0c0a18;
-  --bg-indigo: #18132e;
-  --bg-plum: #251a3c;
-  --brass-light: #f3d286;
-  --brass-mid: #b9853b;
-  --brass-dark: #5c3d18;
+  --bg-abyss: #050914;
+  --bg-indigo: #0b142a;
+  --bg-plum: #132142;
+  --brass-light: #f6df9d;
+  --brass-mid: #d4af5a;
+  --brass-dark: #7a5c22;
   --prism-cyan: #72e6ff;
   --prism-violet: #b785ff;
   --prism-rose: #ff7ba5;
-  --text-ivory: #f5efe2;
-  --text-muted: #b5acc7;
+  --text-ivory: #f7f1e3;
+  --text-muted: #aeb7cf;
   --canvas-radius: 14px;
 }
 
@@ -44,9 +44,9 @@ body {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 70% 55% at 50% 8%, rgba(122, 165, 255, 0.16), transparent 65%),
-    radial-gradient(circle at 20% 80%, rgba(255, 168, 88, 0.08), transparent 50%),
-    radial-gradient(circle at 82% 76%, rgba(183, 133, 255, 0.11), transparent 52%),
+    radial-gradient(ellipse 72% 55% at 50% 10%, rgba(44, 78, 152, 0.24), transparent 65%),
+    radial-gradient(circle at 18% 82%, rgba(212, 175, 90, 0.08), transparent 48%),
+    radial-gradient(circle at 82% 76%, rgba(114, 170, 255, 0.1), transparent 52%),
     linear-gradient(180deg, var(--bg-indigo) 0%, var(--bg-abyss) 100%);
 }
 
@@ -117,18 +117,18 @@ body {
   align-items: center;
   justify-content: center;
   border-radius: var(--canvas-radius);
-  padding: 3px;
+  padding: 2px;
   background: linear-gradient(
     135deg,
-    rgba(243, 210, 134, 0.55),
-    rgba(114, 230, 255, 0.28) 38%,
-    rgba(92, 61, 24, 0.72) 70%,
-    rgba(183, 133, 255, 0.45)
+    rgba(246, 223, 157, 0.65),
+    rgba(138, 101, 42, 0.55) 35%,
+    rgba(30, 52, 102, 0.72) 68%,
+    rgba(212, 175, 90, 0.62)
   );
   box-shadow:
-    0 24px 60px rgba(4, 3, 12, 0.85),
-    0 0 38px rgba(128, 108, 255, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    0 24px 64px rgba(2, 5, 16, 0.9),
+    0 0 42px rgba(212, 175, 90, 0.12),
+    inset 0 1px 0 rgba(255, 244, 210, 0.25);
 }
 
 .canvas-frame::after {
@@ -195,21 +195,22 @@ body {
 
 .ui-pill {
   appearance: none;
-  border: 1px solid rgba(243, 210, 134, 0.28);
-  background: rgba(24, 19, 46, 0.78);
+  border: 1px solid rgba(212, 175, 90, 0.34);
+  background: rgba(10, 18, 38, 0.84);
   color: var(--text-ivory);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 0.75rem;
-  letter-spacing: 0.03em;
-  padding: 5px 12px;
+  letter-spacing: 0.04em;
+  padding: 5px 13px;
   border-radius: 999px;
   cursor: pointer;
-  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.12s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.12s ease;
 }
 
 .ui-pill:hover {
-  border-color: rgba(114, 230, 255, 0.75);
-  background: rgba(39, 30, 74, 0.92);
+  border-color: var(--brass-light);
+  background: rgba(20, 34, 68, 0.94);
+  box-shadow: 0 0 14px rgba(212, 175, 90, 0.2);
 }
 
 .ui-pill:active {

@@ -125,21 +125,21 @@
       const H = LS.CONFIG.VIRTUAL_HEIGHT;
       const progress = game.assets.getProgress();
 
-      ctx.fillStyle = LS.CONFIG.PALETTE.abyss;
+      ctx.fillStyle = LS.CONFIG.PALETTE.navyAbyss;
       ctx.fillRect(0, 0, W, H);
 
       ctx.save();
       ctx.translate(W * 0.5, H * 0.5 - 24);
       ctx.rotate(this.elapsed * 2.2);
-      ctx.strokeStyle = '#72e6ff';
+      ctx.strokeStyle = LS.CONFIG.PALETTE.antiqueGoldLight;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(0, 0, 26, 0, Math.PI * 1.4);
       ctx.stroke();
       ctx.restore();
 
-      ctx.font = `500 16px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
+      ctx.font = `500 16px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillStyle = LS.CONFIG.PALETTE.antiqueGold;
       ctx.textAlign = 'center';
       ctx.fillText(
         `Attuning Loom Spectroscope... ${Math.round(progress.ratio * 100)}%`,
@@ -150,104 +150,20 @@
   }
 
   /* ------------------------------------------------------------------------
-     State 2: Title Screen over Living Weaving Loft
+     State 2: Premium Main Menu with Animated Tapestry & Sub-Panels
      ------------------------------------------------------------------------ */
   class TitleState {
     enter(game) {
-      this.time = 0;
-      this.startBtn = { x: 490, y: 478, w: 300, h: 54 };
-      this.hovered = false;
+      game.mainMenu.reset();
       game.setCursor('default');
     }
 
     update(game, dt) {
-      this.time += dt;
-      game.loft.update(dt);
-
-      const input = game.input;
-      this.hovered = input.isPointerInRect(
-        this.startBtn.x,
-        this.startBtn.y,
-        this.startBtn.w,
-        this.startBtn.h
-      );
-      game.setCursor(this.hovered ? 'pointer' : 'default');
-
-      const startTriggered =
-        (this.hovered && input.pointer.justPressed) ||
-        input.wasKeyPressed('Enter') ||
-        input.wasKeyPressed('Space');
-
-      if (startTriggered) {
-        game.audio.playSpectralChime(game.session.activeBandIndex);
-        game.states.change('loft');
-      }
+      game.mainMenu.update(game, dt);
     }
 
     render(game, ctx) {
-      const W = LS.CONFIG.VIRTUAL_WIDTH;
-      const H = LS.CONFIG.VIRTUAL_HEIGHT;
-      const activeBand = LS.CONFIG.SPECTRAL_BANDS[game.session.activeBandIndex];
-
-      // Live weaving loft in background
-      game.loft.render(ctx, game.session.activeBandIndex, null);
-
-      // Soft twilight veil to frame title typography
-      const veil = ctx.createRadialGradient(W * 0.5, H * 0.45, 80, W * 0.5, H * 0.5, 680);
-      veil.addColorStop(0, 'rgba(13, 10, 26, 0.72)');
-      veil.addColorStop(1, 'rgba(10, 8, 20, 0.84)');
-      ctx.fillStyle = veil;
-      ctx.fillRect(0, 0, W, H);
-
-      // Loaded SVG Crest Emblem (or procedural prism fallback)
-      const crest = game.assets.getImage('crest');
-      const bobY = Math.sin(this.time * 1.8) * 5;
-      if (crest) {
-        ctx.drawImage(crest, W * 0.5 - 64, 134 + bobY, 128, 128);
-      } else {
-        ctx.save();
-        ctx.strokeStyle = LS.CONFIG.PALETTE.brassBright;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(W * 0.5, 198 + bobY, 44, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Main Title
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = LS.CONFIG.PALETTE.brassBright;
-      ctx.font = `700 54px ${LS.CONFIG.FONTS.display}`;
-      ctx.shadowColor = 'rgba(114, 230, 255, 0.35)';
-      ctx.shadowBlur = 18;
-      ctx.fillText('LOOM SPECTROSCOPE', W * 0.5, 322);
-      ctx.shadowBlur = 0;
-
-      ctx.fillStyle = LS.CONFIG.PALETTE.ivory;
-      ctx.font = `italic 21px ${LS.CONFIG.FONTS.display}`;
-      ctx.fillText('Attune Light. Unravel Memory.', W * 0.5, 366);
-
-      ctx.fillStyle = LS.CONFIG.PALETTE.mutedText;
-      ctx.font = `400 14px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillText('Fantasy Weaving Loft · Chapter I Foundation', W * 0.5, 404);
-      ctx.restore();
-
-      drawButton(
-        ctx,
-        this.startBtn,
-        'Enter the Weaving Loft',
-        this.hovered,
-        activeBand.color
-      );
-
-      // Bottom prompt hint
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.font = `400 13px ${LS.CONFIG.FONTS.ui}`;
-      ctx.fillStyle = 'rgba(210, 202, 230, 0.72)';
-      ctx.fillText('Click to begin or press Space / Enter', W * 0.5, 566);
-      ctx.restore();
+      game.mainMenu.render(game, ctx);
     }
   }
 

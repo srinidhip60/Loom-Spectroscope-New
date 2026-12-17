@@ -10,7 +10,11 @@
     MAX_DPR: 2,
 
     PALETTE: Object.freeze({
-      abyss: '#0c0a18',
+      abyss: '#060a17',
+      navyAbyss: '#050914',
+      navyDeep: '#0a1226',
+      navyPanel: '#0e1934',
+      navyElevated: '#16254b',
       indigoDeep: '#151029',
       indigoMid: '#241b44',
       plumShadow: '#2f1e47',
@@ -18,13 +22,17 @@
       woodMid: '#43271a',
       woodWarm: '#6b3e26',
       woodHighlight: '#8e5736',
+      antiqueGold: '#d4af5a',
+      antiqueGoldLight: '#f6df9d',
+      antiqueGoldDim: '#85652a',
+      antiqueGoldGlow: 'rgba(229, 189, 103, 0.36)',
       brassBright: '#f6d889',
       brassMid: '#c48f3e',
       brassDark: '#69471a',
       lanternGlow: '#ffb95c',
       parchment: '#f4ead2',
       ivory: '#f7f1e3',
-      mutedText: '#b9afd0'
+      mutedText: '#aeb7cf'
     }),
 
     SPECTRAL_BANDS: Object.freeze([

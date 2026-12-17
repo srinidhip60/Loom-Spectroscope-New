@@ -8,7 +8,13 @@
   class AudioEngine {
     constructor() {
       this.enabled = false;
+      this.masterVolume = 0.85;
       this.ctx = null;
+    }
+
+    setMasterVolume(volume) {
+      this.masterVolume = Math.max(0.1, Math.min(1, Number(volume) || 0.85));
+      return this.masterVolume;
     }
 
     _ensureContext() {
@@ -69,8 +75,9 @@
       oscHarmonic.type = 'triangle';
       oscHarmonic.frequency.setValueAtTime(band.freqHz * 2, now);
 
+      const effectiveVol = Math.max(0.001, volume * this.masterVolume);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(volume, now + 0.025);
+      gain.gain.exponentialRampToValueAtTime(effectiveVol, now + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
 
       const harmonicGain = ctx.createGain();
@@ -103,14 +110,42 @@
       osc.frequency.setValueAtTime(190, now);
       osc.frequency.exponentialRampToValueAtTime(92, now + 0.08);
 
+      const effectiveVol = Math.max(0.001, 0.09 * this.masterVolume);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.09, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(effectiveVol, now + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.12);
+    }
+
+    /**
+     * Play a delicate antique-bell tick when hovering or focusing menu buttons.
+     */
+    playMenuHover() {
+      if (!this.enabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(740, now + 0.05);
+
+      const vol = Math.max(0.001, 0.032 * this.masterVolume);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
     }
   }
 

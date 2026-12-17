@@ -25,7 +25,8 @@
       this.scaleY = 1;
 
       this.session = {
-        activeBandIndex: 3 // Start attuned to Skyline Strand (480 nm)
+        activeBandIndex: 3, // Start attuned to Skyline Strand (480 nm)
+        reducedParticles: false
       };
 
       this.assets = new LS.AssetManager();
@@ -34,6 +35,7 @@
 
       this.audio = new LS.AudioEngine();
       this.input = new LS.InputManager(this.canvas, this.virtualWidth, this.virtualHeight);
+      this.mainMenu = new LS.MainMenuView(this.virtualWidth, this.virtualHeight);
       this.loft = new LS.LoftBackground(this.virtualWidth, this.virtualHeight);
 
       this.states = new LS.StateManager(this);
@@ -99,16 +101,15 @@
 
       if (audioBtn) {
         audioBtn.addEventListener('click', () => {
-          const enabled = this.audio.toggle();
-          audioBtn.textContent = enabled ? 'Audio: On' : 'Audio: Off';
-          audioBtn.setAttribute('aria-pressed', String(enabled));
+          this.audio.toggle();
+          this.syncDomControls();
         });
       }
 
       if (debugBtn) {
         debugBtn.addEventListener('click', () => {
           this.showTelemetry = !this.showTelemetry;
-          debugBtn.setAttribute('aria-pressed', String(this.showTelemetry));
+          this.syncDomControls();
         });
       }
 
@@ -116,6 +117,22 @@
         fullscreenBtn.addEventListener('click', () => {
           this.toggleFullscreen();
         });
+      }
+
+      this.syncDomControls();
+    }
+
+    syncDomControls() {
+      const audioBtn = document.getElementById('btn-audio');
+      const debugBtn = document.getElementById('btn-debug');
+
+      if (audioBtn) {
+        audioBtn.textContent = this.audio.enabled ? 'Audio: On' : 'Audio: Off';
+        audioBtn.setAttribute('aria-pressed', String(this.audio.enabled));
+      }
+
+      if (debugBtn) {
+        debugBtn.setAttribute('aria-pressed', String(this.showTelemetry));
       }
     }
 
@@ -185,19 +202,12 @@
       if (this.input.wasKeyPressed('F3') || this.input.wasKeyPressed('KeyD')) {
         if (this.states.currentName !== 'spectroscope') {
           this.showTelemetry = !this.showTelemetry;
-          const debugBtn = document.getElementById('btn-debug');
-          if (debugBtn) {
-            debugBtn.setAttribute('aria-pressed', String(this.showTelemetry));
-          }
+          this.syncDomControls();
         }
       }
       if (this.input.wasKeyPressed('KeyM')) {
-        const enabled = this.audio.toggle();
-        const audioBtn = document.getElementById('btn-audio');
-        if (audioBtn) {
-          audioBtn.textContent = enabled ? 'Audio: On' : 'Audio: Off';
-          audioBtn.setAttribute('aria-pressed', String(enabled));
-        }
+        this.audio.toggle();
+        this.syncDomControls();
       }
       if (this.input.wasKeyPressed('KeyF')) {
         this.toggleFullscreen();
