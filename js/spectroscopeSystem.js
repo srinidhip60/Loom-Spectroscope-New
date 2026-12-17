@@ -77,9 +77,14 @@
       this.shakeIntensity = 0;
       this._trailSparkTimer = 0;
       this._maxSparks = 140;
+      this._touchAiming = false;
       this._chamberMotes = this._createChamberMotes(26);
       this._victorySparkles = this._createVictorySparkles(20);
       this.outOfAttempts = false;
+
+      // Compact Touch/Mouse Prism Tilt Buttons beside Emitter (clear of ObjectivesCard at x=796)
+      this.tiltMinusBtn = { x: 692, y: 583, w: 20, h: 22, hoverT: 0 };
+      this.tiltPlusBtn = { x: 772, y: 583, w: 20, h: 22, hoverT: 0 };
       this.resonanceFinale = 0;
       this.resonanceFinaleDuration = 1.9;
       this.grandFinale = 0;
@@ -148,20 +153,29 @@
         const tx = -ny;
         const ty = nx;
         const half = spec.length * 0.5;
+        const x1 = spec.cx - tx * half;
+        const y1 = spec.cy - ty * half;
+        const x2 = spec.cx + tx * half;
+        const y2 = spec.cy + ty * half;
+        const r = 7;
         return {
           id: `bumper-${idx}`,
           cx: spec.cx,
           cy: spec.cy,
           length: spec.length,
-          x1: spec.cx - tx * half,
-          y1: spec.cy - ty * half,
-          x2: spec.cx + tx * half,
-          y2: spec.cy + ty * half,
+          x1,
+          y1,
+          x2,
+          y2,
+          minX: Math.min(x1, x2) - r - 2,
+          maxX: Math.max(x1, x2) + r + 2,
+          minY: Math.min(y1, y2) - r - 2,
+          maxY: Math.max(y1, y2) + r + 2,
           nx,
           ny,
           tx,
           ty,
-          radius: 7,
+          radius: r,
           hitGlow: 0,
           lastHitColor: LS.CONFIG.PALETTE.antiqueGoldLight
         };
@@ -183,6 +197,7 @@
       this.shakeTime = 0;
       this.shakeIntensity = 0;
       this._trailSparkTimer = 0;
+      this._touchAiming = false;
       this.outOfAttempts = false;
       this.resonanceFinale = 0;
       this.grandFinale = 0;
@@ -538,11 +553,14 @@
         );
       }
 
+      const isTouch = input.pointer.type === 'touch';
+      const grabPadX = isTouch ? 24 : 12;
+      const grabPadY = isTouch ? 20 : 12;
       const overShuttle = input.isPointerInRect(
-        this.shuttle.x - this.shuttle.w * 0.5 - 12,
-        this.shuttle.y - this.shuttle.h * 0.5 - 12,
-        this.shuttle.w + 24,
-        this.shuttle.h + 24
+        this.shuttle.x - this.shuttle.w * 0.5 - grabPadX,
+        this.shuttle.y - this.shuttle.h * 0.5 - grabPadY,
+        this.shuttle.w + grabPadX * 2,
+        this.shuttle.h + grabPadY * 2
       );
       if (this.shuttle.dragging) {
         if (input.pointer.down) {
@@ -556,7 +574,7 @@
         }
       }
 
-      // 5. Emitter Aiming (Keyboard ↑/↓ or W/S, plus smooth Mouse tracking)
+      // 5. Emitter Aiming (Keyboard ↑/↓ or W/S, Desktop Mouse Hover, or Touch Aim-Drag)
       let aimKeyDir = 0;
       if (input.isKeyDown('ArrowUp') || input.isKeyDown('KeyW')) aimKeyDir -= 1;
       if (input.isKeyDown('ArrowDown') || input.isKeyDown('KeyS')) aimKeyDir += 1;
@@ -566,8 +584,8 @@
           Math.min(this.emitter.maxAngle, this.emitter.angle + aimKeyDir * 1.65 * dt)
         );
       } else if (
-        input.pointer.moved &&
-        input.pointer.inside &&
+        (input.pointer.moved || this._touchAiming) &&
+        (input.pointer.inside || this._touchAiming) &&
         !this.shuttle.dragging &&
         input.pointer.y < this.emitter.y - 12 &&
         input.pointer.y > 72
@@ -581,7 +599,7 @@
         );
       }
 
-      // 6. Bottom Dock Hover & Clicks
+      // 6. Bottom Dock & Tilt Controls Hover & Clicks
       const hoverLoft = input.isPointerInRect(
         this.loftBtn.x,
         this.loftBtn.y,
@@ -600,10 +618,24 @@
         this.nextBtn.w,
         this.nextBtn.h
       );
+      const hoverTiltMinus = input.isPointerInRect(
+        this.tiltMinusBtn.x - 4,
+        this.tiltMinusBtn.y - 4,
+        this.tiltMinusBtn.w + 8,
+        this.tiltMinusBtn.h + 8
+      );
+      const hoverTiltPlus = input.isPointerInRect(
+        this.tiltPlusBtn.x - 4,
+        this.tiltPlusBtn.y - 4,
+        this.tiltPlusBtn.w + 8,
+        this.tiltPlusBtn.h + 8
+      );
 
       this.loftBtn.hoverT += ((hoverLoft ? 1 : 0) - this.loftBtn.hoverT) * Math.min(1, dt * 10);
       this.launchBtn.hoverT += ((hoverLaunch ? 1 : 0) - this.launchBtn.hoverT) * Math.min(1, dt * 10);
       this.nextBtn.hoverT += ((hoverNext ? 1 : 0) - this.nextBtn.hoverT) * Math.min(1, dt * 10);
+      this.tiltMinusBtn.hoverT += ((hoverTiltMinus ? 1 : 0) - this.tiltMinusBtn.hoverT) * Math.min(1, dt * 10);
+      this.tiltPlusBtn.hoverT += ((hoverTiltPlus ? 1 : 0) - this.tiltPlusBtn.hoverT) * Math.min(1, dt * 10);
 
       let hoveredSwatch = -1;
       for (const sw of this.swatchRects) {
@@ -613,7 +645,14 @@
       }
 
       const clickable = Boolean(
-        hudResult.hovered || overShuttle || hoverLoft || hoverLaunch || hoverNext || hoveredSwatch !== -1
+        hudResult.hovered ||
+          overShuttle ||
+          hoverLoft ||
+          hoverLaunch ||
+          hoverNext ||
+          hoverTiltMinus ||
+          hoverTiltPlus ||
+          hoveredSwatch !== -1
       );
       game.setCursor(
         this.shuttle.dragging ? 'grabbing' : overShuttle ? 'grab' : clickable ? 'pointer' : 'crosshair'
@@ -625,15 +664,18 @@
 
       if (input.pointer.justPressed) {
         if (hoverLoft) {
+          this._touchAiming = false;
           game.audio.playShuttleClick();
           game.states.change('loft');
           return;
         }
         if (hoverLaunch) {
+          this._touchAiming = false;
           this._launchLightBand(game);
           return;
         }
         if (hoverNext) {
+          this._touchAiming = false;
           if (this.levelCompleted) {
             const lvl = game.getCurrentLevel();
             if (lvl.number < LS.CONFIG.LEVELS.length && game.isLevelUnlocked(lvl.number + 1)) {
@@ -647,15 +689,50 @@
           }
           return;
         }
+        if (hoverTiltMinus) {
+          this._touchAiming = false;
+          this.shuttle.prismTilt = Math.max(-0.5, this.shuttle.prismTilt - 0.12);
+          game.audio.playShuttleClick();
+          return;
+        }
+        if (hoverTiltPlus) {
+          this._touchAiming = false;
+          this.shuttle.prismTilt = Math.min(0.5, this.shuttle.prismTilt + 0.12);
+          game.audio.playShuttleClick();
+          return;
+        }
         if (hoveredSwatch !== -1) {
+          this._touchAiming = false;
           this._selectBand(game, hoveredSwatch);
           return;
         }
         if (overShuttle) {
+          this._touchAiming = false;
           this.shuttle.dragging = true;
           return;
         }
         if (input.pointer.y > 70 && input.pointer.y < 646) {
+          if (input.pointer.y < this.emitter.y - 12) {
+            const dx = input.pointer.x - this.emitter.x;
+            const dy = input.pointer.y - this.emitter.y;
+            const desired = Math.atan2(dy, dx);
+            this.emitter.angle = Math.max(
+              this.emitter.minAngle,
+              Math.min(this.emitter.maxAngle, desired)
+            );
+          }
+          if (isTouch) {
+            this._touchAiming = true;
+          } else {
+            this._launchLightBand(game);
+          }
+        }
+      }
+
+      // Release finger after touch-aiming to launch cleanly
+      if (this._touchAiming && input.pointer.justReleased) {
+        this._touchAiming = false;
+        if (!this.shuttle.dragging && input.pointer.y > 70 && input.pointer.y < 646) {
           this._launchLightBand(game);
         }
       }
@@ -726,9 +803,22 @@
      */
     _findNearestBumperHit(ox, oy, dx, dy, ignoreBumperId) {
       let best = null;
+      const ex = ox + dx;
+      const ey = oy + dy;
+      const rayMinX = ox < ex ? ox : ex;
+      const rayMaxX = ox > ex ? ox : ex;
+      const rayMinY = oy < ey ? oy : ey;
+      const rayMaxY = oy > ey ? oy : ey;
+      const a = dx * dx + dy * dy;
 
-      for (const b of this.bumpers) {
+      for (let idx = 0; idx < this.bumpers.length; idx += 1) {
+        const b = this.bumpers[idx];
         if (b.id === ignoreBumperId) continue;
+
+        // O(1) AABB broad-phase cull
+        if (rayMaxX < b.minX || rayMinX > b.maxX || rayMaxY < b.minY || rayMinY > b.maxY) {
+          continue;
+        }
 
         const dot = dx * b.nx + dy * b.ny;
         const fnx = dot <= 0 ? b.nx : -b.nx;
@@ -764,22 +854,19 @@
           }
         }
 
-        // 2. Rounded brass endcap intersections
-        const caps = [
-          [b.x1, b.y1],
-          [b.x2, b.y2]
-        ];
-        const a = dx * dx + dy * dy;
+        // 2. Rounded brass endcap intersections (zero array allocation)
         if (a > 1e-8) {
-          for (const [cx, cy] of caps) {
+          const rSq = b.radius * b.radius;
+          for (let c = 0; c < 2; c += 1) {
+            const cx = c === 0 ? b.x1 : b.x2;
+            const cy = c === 0 ? b.y1 : b.y2;
             const fx = ox - cx;
             const fy = oy - cy;
             const bCoef = 2 * (fx * dx + fy * dy);
-            const cCoef = fx * fx + fy * fy - b.radius * b.radius;
+            const cCoef = fx * fx + fy * fy - rSq;
             const disc = bCoef * bCoef - 4 * a * cCoef;
             if (disc >= 0) {
-              const sqrtDisc = Math.sqrt(disc);
-              const t = (-bCoef - sqrtDisc) / (2 * a);
+              const t = (-bCoef - Math.sqrt(disc)) / (2 * a);
               if (t >= 0 && t <= 1) {
                 const hx = ox + dx * t;
                 const hy = oy + dy * t;
@@ -1567,17 +1654,19 @@
         const half = b.length * 0.5;
         const r = b.radius;
 
-        // Ambient or collision glow halo around bumper
+        // Lightweight halo stroke when idle; GPU shadow only during active collision flash
         if (b.hitGlow > 0.02) {
           ctx.shadowColor = b.lastHitColor;
-          ctx.shadowBlur = 18 * b.hitGlow + 6;
+          ctx.shadowBlur = 16 * b.hitGlow + 6;
         } else {
-          ctx.shadowColor = isGrand
-            ? 'rgba(246, 223, 157, 0.42)'
+          this._roundRectPath(ctx, -half - 2, -r - 2, b.length + 4, r * 2 + 4, r + 2);
+          ctx.strokeStyle = isGrand
+            ? 'rgba(246, 223, 157, 0.2)'
             : isCrystal
-              ? 'rgba(130, 232, 255, 0.34)'
-              : 'rgba(114, 230, 255, 0.22)';
-          ctx.shadowBlur = isGrand ? 15 : isCrystal ? 13 : 10;
+              ? 'rgba(130, 232, 255, 0.18)'
+              : 'rgba(114, 230, 255, 0.12)';
+          ctx.lineWidth = 4;
+          ctx.stroke();
         }
 
         // Beveled Bumper Capsule Body
@@ -1879,11 +1968,33 @@
       ctx.font = `600 11px ${LS.CONFIG.FONTS.mono}`;
       ctx.fillStyle = P.antiqueGoldLight;
       ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
       ctx.fillText(`AIM ${angleDeg}°`, -58, 0);
-      ctx.textAlign = 'left';
+
+      // Interactive Touch & Mouse Prism Tilt Controls flanking readout
+      ctx.textAlign = 'center';
       ctx.fillStyle = P.mutedText;
-      ctx.fillText(`TILT ${tiltDeg >= 0 ? `+${tiltDeg}` : tiltDeg}° [Q/E]`, 58, 0);
+      ctx.fillText(`TILT ${tiltDeg >= 0 ? `+${tiltDeg}` : tiltDeg}°`, 102, 0);
       ctx.restore();
+
+      for (const [btn, sym] of [
+        [this.tiltMinusBtn, '−'],
+        [this.tiltPlusBtn, '+']
+      ]) {
+        ctx.save();
+        this._roundRectPath(ctx, btn.x, btn.y, btn.w, btn.h, 6);
+        ctx.fillStyle = btn.hoverT > 0.2 ? 'rgba(34, 56, 112, 0.96)' : 'rgba(12, 22, 50, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = btn.hoverT > 0.2 ? P.antiqueGoldLight : 'rgba(212, 175, 90, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `700 14px ${LS.CONFIG.FONTS.mono}`;
+        ctx.fillStyle = P.antiqueGoldLight;
+        ctx.fillText(sym, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5 + 0.5);
+        ctx.restore();
+      }
     }
 
     _renderFlyingBands(ctx) {

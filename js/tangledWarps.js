@@ -45,6 +45,10 @@
         phase: idx * 1.35,
         radius: 10,
         knotRadius: 17,
+        minX: (spec.x1 < spec.x2 ? spec.x1 : spec.x2) - 19,
+        maxX: (spec.x1 > spec.x2 ? spec.x1 : spec.x2) + 19,
+        minY: (spec.y1 < spec.y2 ? spec.y1 : spec.y2) - 19,
+        maxY: (spec.y1 > spec.y2 ? spec.y1 : spec.y2) + 19,
         hitFlash: 0,
         previewTargeted: false
       }));
@@ -79,6 +83,11 @@
         w.y2 = w.baseY2 + dy;
         w.cx = (w.x1 + w.x2) * 0.5;
         w.cy = (w.y1 + w.y2) * 0.5;
+        const pad = w.knotRadius + 2;
+        w.minX = (w.x1 < w.x2 ? w.x1 : w.x2) - pad;
+        w.maxX = (w.x1 > w.x2 ? w.x1 : w.x2) + pad;
+        w.minY = (w.y1 < w.y2 ? w.y1 : w.y2) - pad;
+        w.maxY = (w.y1 > w.y2 ? w.y1 : w.y2) + pad;
       }
 
       for (const p of this.particles) {
@@ -113,7 +122,20 @@
       const stepLenSq = dx * dx + dy * dy;
       if (stepLenSq < 1e-8) return null;
 
-      for (const w of this.warps) {
+      const ex = ox + dx;
+      const ey = oy + dy;
+      const rayMinX = ox < ex ? ox : ex;
+      const rayMaxX = ox > ex ? ox : ex;
+      const rayMinY = oy < ey ? oy : ey;
+      const rayMaxY = oy > ey ? oy : ey;
+
+      for (let idx = 0; idx < this.warps.length; idx += 1) {
+        const w = this.warps[idx];
+        // O(1) AABB broad-phase cull
+        if (rayMaxX < w.minX || rayMinX > w.maxX || rayMaxY < w.minY || rayMinY > w.maxY) {
+          continue;
+        }
+
         const segDx = w.x2 - w.x1;
         const segDy = w.y2 - w.y1;
         const segLen = Math.hypot(segDx, segDy) || 1;
@@ -146,13 +168,11 @@
           }
         }
 
-        // 3. Central tangled knot sphere & anchor endcaps
-        const spheres = [
-          [w.cx, w.cy, w.knotRadius],
-          [w.x1, w.y1, w.radius],
-          [w.x2, w.y2, w.radius]
-        ];
-        for (const [sx, sy, sr] of spheres) {
+        // 3. Central tangled knot sphere & anchor endcaps (zero array allocation)
+        for (let s = 0; s < 3; s += 1) {
+          const sx = s === 0 ? w.cx : s === 1 ? w.x1 : w.x2;
+          const sy = s === 0 ? w.cy : s === 1 ? w.y1 : w.y2;
+          const sr = s === 0 ? w.knotRadius : w.radius;
           const fx = ox - sx;
           const fy = oy - sy;
           const bCoef = 2 * (fx * dx + fy * dy);

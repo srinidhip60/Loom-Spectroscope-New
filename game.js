@@ -138,6 +138,8 @@
           this.audio.toggleSound();
           this.saveSettings();
           this.syncDomControls();
+          audioBtn.blur();
+          this.canvas.focus();
         });
       }
 
@@ -146,6 +148,8 @@
           this.audio.toggleMusic();
           this.saveSettings();
           this.syncDomControls();
+          musicBtn.blur();
+          this.canvas.focus();
         });
       }
 
@@ -154,6 +158,8 @@
           this.audio.unlock();
           this.audio.playShuttleClick();
           this.settingsPanel.toggle();
+          settingsBtn.blur();
+          this.canvas.focus();
         });
       }
 
@@ -162,12 +168,16 @@
           this.showTelemetry = !this.showTelemetry;
           this.saveSettings();
           this.syncDomControls();
+          debugBtn.blur();
+          this.canvas.focus();
         });
       }
 
       if (fullscreenBtn) {
         fullscreenBtn.addEventListener('click', () => {
           this.toggleFullscreen();
+          fullscreenBtn.blur();
+          this.canvas.focus();
         });
       }
 
