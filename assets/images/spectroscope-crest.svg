@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <defs>
+    <linearGradient id="brassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f6d889"/>
+      <stop offset="50%" stop-color="#c9933b"/>
+      <stop offset="100%" stop-color="#7c5319"/>
+    </linearGradient>
+    <linearGradient id="prismGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e8fbff" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#9ad8ff" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#d29bff" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="beamGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#ff6b8b"/>
+      <stop offset="25%" stop-color="#ffcf6b"/>
+      <stop offset="50%" stop-color="#6bffb8"/>
+      <stop offset="75%" stop-color="#6bb8ff"/>
+      <stop offset="100%" stop-color="#b97cff"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Astrolabe Ring -->
+  <circle cx="80" cy="80" r="68" fill="none" stroke="url(#brassGrad)" stroke-width="4" opacity="0.9"/>
+  <circle cx="80" cy="80" r="58" fill="none" stroke="url(#brassGrad)" stroke-width="1.5" stroke-dasharray="4 6" opacity="0.7"/>
+
+  <!-- Woven Warp Threads -->
+  <g stroke="url(#beamGrad)" stroke-width="1.6" opacity="0.65">
+    <line x1="56" y1="22" x2="56" y2="138"/>
+    <line x1="68" y1="16" x2="68" y2="144"/>
+    <line x1="80" y1="14" x2="80" y2="146"/>
+    <line x1="92" y1="16" x2="92" y2="144"/>
+    <line x1="104" y1="22" x2="104" y2="138"/>
+  </g>
+
+  <!-- Central Crystal Prism -->
+  <polygon points="80,34 118,104 42,104" fill="url(#prismGrad)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="80,34 98,104 80,104" fill="#ffffff" opacity="0.22"/>
+
+  <!-- Refracted Spectral Arc -->
+  <path d="M 24 88 Q 80 124 136 88" fill="none" stroke="url(#beamGrad)" stroke-width="3.2" stroke-linecap="round" opacity="0.9"/>
+
+  <!-- Cardinal Brass Nodes -->
+  <circle cx="80" cy="12" r="4" fill="url(#brassGrad)"/>
+  <circle cx="80" cy="148" r="4" fill="url(#brassGrad)"/>
+  <circle cx="12" cy="80" r="4" fill="url(#brassGrad)"/>
+  <circle cx="148" cy="80" r="4" fill="url(#brassGrad)"/>
+</svg>

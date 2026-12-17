@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="woodCap" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6e4326"/>
+      <stop offset="50%" stop-color="#a86d42"/>
+      <stop offset="100%" stop-color="#533018"/>
+    </linearGradient>
+    <linearGradient id="threadGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7ef9ff"/>
+      <stop offset="50%" stop-color="#a98bff"/>
+      <stop offset="100%" stop-color="#ff85c0"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="10" width="36" height="8" rx="3" fill="url(#woodCap)"/>
+  <rect x="18" y="18" width="28" height="28" rx="2" fill="url(#threadGlow)"/>
+  <g stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5">
+    <line x1="18" y1="23" x2="46" y2="23"/>
+    <line x1="18" y1="29" x2="46" y2="29"/>
+    <line x1="18" y1="35" x2="46" y2="35"/>
+    <line x1="18" y1="41" x2="46" y2="41"/>
+  </g>
+  <rect x="14" y="46" width="36" height="8" rx="3" fill="url(#woodCap)"/>
+</svg>

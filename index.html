@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Loom Spectroscope — A 2D HTML5 Canvas fantasy adventure puzzle game set in a starlit weaving loft." />
+  <title>Loom Spectroscope</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/spectroscope-crest.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="loft-backdrop" aria-hidden="true">
+    <div class="loft-backdrop__beam loft-backdrop__beam--left"></div>
+    <div class="loft-backdrop__beam loft-backdrop__beam--right"></div>
+    <div class="loft-backdrop__weave"></div>
+  </div>
+
+  <main class="stage-shell" aria-label="Loom Spectroscope Game Viewport">
+    <div id="canvas-frame" class="canvas-frame">
+      <canvas id="game-canvas" width="1280" height="720" tabindex="0" aria-label="Loom Spectroscope Interactive Canvas">
+        Your browser does not support HTML5 Canvas. Please use a modern browser to play Loom Spectroscope.
+      </canvas>
+    </div>
+
+    <footer class="stage-controls" aria-label="Game controls and status">
+      <div class="stage-controls__brand">
+        <span class="prism-dot" aria-hidden="true"></span>
+        <span>Loom Spectroscope</span>
+      </div>
+      <div class="stage-controls__actions">
+        <button id="btn-audio" type="button" class="ui-pill" aria-pressed="false" title="Toggle harmonic audio (M)">
+          Audio: Off
+        </button>
+        <button id="btn-debug" type="button" class="ui-pill" aria-pressed="false" title="Toggle telemetry overlay (F3 / D)">
+          Telemetry
+        </button>
+        <button id="btn-fullscreen" type="button" class="ui-pill" title="Toggle fullscreen (F)">
+          Fullscreen
+        </button>
+      </div>
+    </footer>
+  </main>
+
+  <!-- Modular Engine Architecture (works cleanly over both HTTP and file://) -->
+  <script defer src="js/config.js"></script>
+  <script defer src="js/assets.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/input.js"></script>
+  <script defer src="js/loftBackground.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="game.js"></script>
+</body>
+</html>

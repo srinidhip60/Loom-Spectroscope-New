@@ -1,0 +1,22 @@
+{
+  "game": "Loom Spectroscope",
+  "version": "0.1.0",
+  "virtualResolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "spectralBands": [
+    { "id": "crimson", "name": "Ember Warp", "wavelengthNm": 650, "color": "#ff5d7a" },
+    { "id": "amber", "name": "Saffron Weft", "wavelengthNm": 590, "color": "#ffbe55" },
+    { "id": "viridian", "name": "Moss Filament", "wavelengthNm": 530, "color": "#5ce6a0" },
+    { "id": "cerulean", "name": "Skyline Strand", "wavelengthNm": 480, "color": "#59c3ff" },
+    { "id": "violet", "name": "Astral Silk", "wavelengthNm": 415, "color": "#b785ff" }
+  ],
+  "chapters": [
+    {
+      "id": "weaving-loft",
+      "title": "The Starlit Weaving Loft",
+      "description": "Attune the brass spectroscope to reveal hidden spectral threads woven into the loft tapestries."
+    }
+  ]
+}

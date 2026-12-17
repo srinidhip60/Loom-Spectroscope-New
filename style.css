@@ -1,0 +1,242 @@
+/* ==========================================================================
+   Loom Spectroscope — Responsive Viewport & Weaving Loft Framing
+   ========================================================================== */
+
+:root {
+  --bg-abyss: #0c0a18;
+  --bg-indigo: #18132e;
+  --bg-plum: #251a3c;
+  --brass-light: #f3d286;
+  --brass-mid: #b9853b;
+  --brass-dark: #5c3d18;
+  --prism-cyan: #72e6ff;
+  --prism-violet: #b785ff;
+  --prism-rose: #ff7ba5;
+  --text-ivory: #f5efe2;
+  --text-muted: #b5acc7;
+  --canvas-radius: 14px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-abyss);
+  color: var(--text-ivory);
+  font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* CSS Fantasy Weaving Loft Ambient Backdrop (complements the Canvas loft) */
+.loft-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 8%, rgba(122, 165, 255, 0.16), transparent 65%),
+    radial-gradient(circle at 20% 80%, rgba(255, 168, 88, 0.08), transparent 50%),
+    radial-gradient(circle at 82% 76%, rgba(183, 133, 255, 0.11), transparent 52%),
+    linear-gradient(180deg, var(--bg-indigo) 0%, var(--bg-abyss) 100%);
+}
+
+/* Subtle diagonal woven warp/weft texture in CSS */
+.loft-backdrop__weave {
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 1px,
+      transparent 1px,
+      transparent 32px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(243, 210, 134, 0.04) 0px,
+      rgba(243, 210, 134, 0.04) 1px,
+      transparent 1px,
+      transparent 32px
+    );
+}
+
+.loft-backdrop__beam {
+  position: absolute;
+  top: -15%;
+  width: 36vw;
+  height: 130vh;
+  filter: blur(42px);
+  opacity: 0.16;
+  transform-origin: top center;
+}
+
+.loft-backdrop__beam--left {
+  left: 16%;
+  background: linear-gradient(180deg, rgba(114, 230, 255, 0.5), rgba(183, 133, 255, 0.12), transparent 80%);
+  transform: rotate(-14deg);
+}
+
+.loft-backdrop__beam--right {
+  right: 16%;
+  background: linear-gradient(180deg, rgba(255, 198, 120, 0.45), rgba(255, 123, 165, 0.1), transparent 80%);
+  transform: rotate(14deg);
+}
+
+/* Main Responsive Stage */
+.stage-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: clamp(8px, 1.8vw, 22px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.canvas-frame {
+  position: relative;
+  width: 100%;
+  max-width: min(96vw, calc((100vh - 76px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--canvas-radius);
+  padding: 3px;
+  background: linear-gradient(
+    135deg,
+    rgba(243, 210, 134, 0.55),
+    rgba(114, 230, 255, 0.28) 38%,
+    rgba(92, 61, 24, 0.72) 70%,
+    rgba(183, 133, 255, 0.45)
+  );
+  box-shadow:
+    0 24px 60px rgba(4, 3, 12, 0.85),
+    0 0 38px rgba(128, 108, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.canvas-frame::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: calc(var(--canvas-radius) - 3px);
+  pointer-events: none;
+  box-shadow: inset 0 0 28px rgba(8, 6, 18, 0.65);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--canvas-radius) - 3px);
+  background-color: #0e0c1c;
+  touch-action: none;
+  outline: none;
+  cursor: default;
+}
+
+#game-canvas:focus-visible {
+  box-shadow: 0 0 0 2px var(--prism-cyan);
+}
+
+/* Subtle Bottom Utility Bar */
+.stage-controls {
+  width: 100%;
+  max-width: min(96vw, calc((100vh - 76px) * 16 / 9));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 6px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.stage-controls__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.76rem;
+  color: var(--brass-light);
+}
+
+.prism-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--prism-rose), var(--brass-light), var(--prism-cyan), var(--prism-violet), var(--prism-rose));
+  box-shadow: 0 0 10px rgba(114, 230, 255, 0.65);
+}
+
+.stage-controls__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ui-pill {
+  appearance: none;
+  border: 1px solid rgba(243, 210, 134, 0.28);
+  background: rgba(24, 19, 46, 0.78);
+  color: var(--text-ivory);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.12s ease;
+}
+
+.ui-pill:hover {
+  border-color: rgba(114, 230, 255, 0.75);
+  background: rgba(39, 30, 74, 0.92);
+}
+
+.ui-pill:active {
+  transform: translateY(1px);
+}
+
+.ui-pill[aria-pressed="true"] {
+  border-color: var(--prism-cyan);
+  color: var(--prism-cyan);
+  box-shadow: 0 0 12px rgba(114, 230, 255, 0.22);
+}
+
+/* Fullscreen mode adjustment */
+:fullscreen .stage-shell,
+:-webkit-full-screen .stage-shell {
+  padding: 12px;
+}
+
+@media (max-width: 640px) {
+  .stage-controls {
+    font-size: 0.75rem;
+  }
+  .stage-controls__brand {
+    display: none;
+  }
+  .stage-controls__actions {
+    width: 100%;
+    justify-content: center;
+  }
+}
