@@ -32,9 +32,15 @@
         completedLevels: new Set(),
         levelStars: {},
         levelHighScores: {},
+        bestTimes: {},
+        unlockedAchievements: new Set(),
+        achievementToasts: [],
         score: 0,
         attempts: 0,
         levelAttempts: 0,
+        levelElapsedSec: 0,
+        levelMismatches: 0,
+        levelWarpHits: 0,
         levelResonancePoints: 0,
         maxAttempts: 6,
         attemptsRemaining: 6,
@@ -287,6 +293,22 @@
           }
         }
 
+        if (parsed.bestTimes && typeof parsed.bestTimes === 'object') {
+          for (const lvl of LS.CONFIG.LEVELS) {
+            const val = Number(parsed.bestTimes[lvl.number]);
+            if (Number.isFinite(val) && val > 0) {
+              this.session.bestTimes[lvl.number] = Math.round(val);
+            }
+          }
+        }
+
+        if (Array.isArray(parsed.achievements)) {
+          const validIds = new Set((LS.CONFIG.ACHIEVEMENTS || []).map((a) => a.id));
+          this.session.unlockedAchievements = new Set(
+            parsed.achievements.filter((id) => typeof id === 'string' && validIds.has(id))
+          );
+        }
+
         if (typeof parsed.currentLevelNumber === 'number') {
           const restored = Math.max(1, Math.min(this.session.unlockedLevelMax, Math.floor(parsed.currentLevelNumber)));
           this.session.currentLevelNumber = restored;
@@ -322,6 +344,8 @@
           completedLevels: Array.from(this.session.completedLevels).sort((a, b) => a - b),
           levelStars: this.session.levelStars,
           levelHighScores: this.session.levelHighScores,
+          bestTimes: this.session.bestTimes,
+          achievements: Array.from(this.session.unlockedAchievements),
           score: persistedScore,
           attempts: this.session.attempts
         };
@@ -329,6 +353,35 @@
       } catch (_err) {
         // Ignore storage errors in restricted contexts
       }
+    }
+
+    hasAchievement(id) {
+      return this.session.unlockedAchievements.has(id);
+    }
+
+    getUnlockedAchievementsCount() {
+      return this.session.unlockedAchievements.size;
+    }
+
+    getBestTime(levelNumber) {
+      return this.session.bestTimes[levelNumber] || 0;
+    }
+
+    unlockAchievement(id) {
+      if (this.session.unlockedAchievements.has(id)) return false;
+      const def = (LS.CONFIG.ACHIEVEMENTS || []).find((a) => a.id === id);
+      if (!def) return false;
+      this.session.unlockedAchievements.add(id);
+      this.session.achievementToasts.push({
+        badge: def,
+        timer: 4.2,
+        maxTimer: 4.2
+      });
+      if (this.audio && typeof this.audio.playAchievement === 'function') {
+        this.audio.playAchievement();
+      }
+      this._saveProgress();
+      return true;
     }
 
     getLevelStars(levelNumber) {
@@ -397,6 +450,9 @@
       if (!this.isLevelUnlocked(levelNumber)) return;
       this.session.currentLevelNumber = levelNumber;
       this.session.levelAttempts = 0;
+      this.session.levelElapsedSec = 0;
+      this.session.levelMismatches = 0;
+      this.session.levelWarpHits = 0;
       this.session.levelResonancePoints = 0;
       this.session.lastVictoryBreakdown = null;
       this.session.score = this.getSavedTotalScore();
@@ -429,9 +485,12 @@
       const remAtt = this.session.attemptsRemaining;
       const baseBonus = 250 * levelNumber;
       const attemptsBonus = remAtt * 60;
-      const efficiencyBonus = Math.max(50, 250 - this.session.levelAttempts * 15);
+      const efficiencyBonus = Math.max(50, 260 - this.session.levelAttempts * 15);
+      const elapsedSec = Math.max(1, Math.round(this.session.levelElapsedSec || 1));
+      const parSec = 25 + levelNumber * 18;
+      const timeBonus = Math.max(30, Math.round(220 - Math.max(0, elapsedSec - 10) * (160 / parSec)));
       const resonancePoints = this.session.levelResonancePoints;
-      const completionBonus = baseBonus + attemptsBonus + efficiencyBonus;
+      const completionBonus = baseBonus + attemptsBonus + efficiencyBonus + timeBonus;
       const totalLevelScore = resonancePoints + completionBonus;
 
       const lvl = LS.CONFIG.LEVELS.find((l) => l.number === levelNumber);
@@ -454,11 +513,29 @@
 
       const prevBestScore = this.getLevelHighScore(levelNumber);
       const prevBestStars = this.getLevelStars(levelNumber);
+      const prevBestTime = this.getBestTime(levelNumber);
       const isNewBest = totalLevelScore > prevBestScore;
 
       this.session.levelHighScores[levelNumber] = Math.max(prevBestScore, totalLevelScore);
       this.session.levelStars[levelNumber] = Math.max(prevBestStars, stars);
+      this.session.bestTimes[levelNumber] =
+        prevBestTime > 0 ? Math.min(prevBestTime, elapsedSec) : elapsedSec;
       this.session.score = this.getSavedTotalScore();
+
+      // Check & award milestone / performance achievement badges
+      const newlyUnlockedBadges = [];
+      const tryUnlock = (badgeId) => {
+        if (this.unlockAchievement(badgeId)) newlyUnlockedBadges.push(badgeId);
+      };
+      if (levelNumber === 1) tryUnlock('first_spectrum');
+      if (this.session.levelMismatches === 0 && this.session.levelWarpHits === 0) {
+        tryUnlock('precision_weaver');
+      }
+      if (stars === 3) tryUnlock('perfect_attunement');
+      if (levelNumber === 4) tryUnlock('resonance_adept');
+      if (this.session.completedLevels.size >= LS.CONFIG.LEVELS.length) {
+        tryUnlock('grand_master');
+      }
 
       this.session.lastVictoryBreakdown = {
         levelNumber,
@@ -466,6 +543,9 @@
         baseBonus,
         attemptsBonus,
         efficiencyBonus,
+        timeBonus,
+        completionSeconds: elapsedSec,
+        bestTime: this.session.bestTimes[levelNumber],
         totalLevelScore,
         bestScore: this.session.levelHighScores[levelNumber],
         isNewBest,
@@ -474,6 +554,7 @@
         shotsFired: this.session.levelAttempts,
         attemptsRemaining: remAtt,
         maxAttempts: maxAtt,
+        newlyUnlockedBadges,
         isReplay: !firstTime
       };
 
@@ -487,9 +568,15 @@
       this.session.completedLevels.clear();
       this.session.levelStars = {};
       this.session.levelHighScores = {};
+      this.session.bestTimes = {};
+      this.session.unlockedAchievements.clear();
+      this.session.achievementToasts = [];
       this.session.score = 0;
       this.session.attempts = 0;
       this.session.levelAttempts = 0;
+      this.session.levelElapsedSec = 0;
+      this.session.levelMismatches = 0;
+      this.session.levelWarpHits = 0;
       this.session.levelResonancePoints = 0;
       this.session.lastVictoryBreakdown = null;
       this.session.maxAttempts = LS.CONFIG.LEVELS[0].maxAttempts || 6;
@@ -605,6 +692,13 @@
         this.states.update(dt);
       }
 
+      if (this.session.achievementToasts.length > 0) {
+        for (const t of this.session.achievementToasts) {
+          t.timer -= dt;
+        }
+        this.session.achievementToasts = this.session.achievementToasts.filter((t) => t.timer > 0);
+      }
+
       this.input.endFrame();
     }
 
@@ -616,10 +710,55 @@
 
       this.states.render(ctx);
       this.settingsPanel.render(this, ctx);
+      this._renderAchievementToasts(ctx);
 
       if (this.showTelemetry) {
         this._renderTelemetry(ctx);
       }
+      ctx.restore();
+    }
+
+    _renderAchievementToasts(ctx) {
+      if (!this.session.achievementToasts || this.session.achievementToasts.length === 0) return;
+      const P = LS.CONFIG.PALETTE;
+      const toast = this.session.achievementToasts[0];
+      const b = toast.badge;
+      const progress = 1 - toast.timer / toast.maxTimer;
+      const alpha = progress < 0.12 ? progress / 0.12 : progress > 0.85 ? (1 - progress) / 0.15 : 1;
+
+      const w = 340;
+      const h = 58;
+      const x = (this.virtualWidth - w) * 0.5;
+      const y = 76;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.fillStyle = 'rgba(10, 18, 42, 0.94)';
+      ctx.strokeStyle = b.color || P.antiqueGoldLight;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(x, y, w, h, 12) : ctx.rect(x, y, w, h);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = b.color || P.antiqueGoldLight;
+      ctx.beginPath();
+      ctx.arc(x + 28, y + h * 0.5, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#071024';
+      ctx.font = `700 12px ${LS.CONFIG.FONTS.mono}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', x + 28, y + h * 0.5 + 0.5);
+
+      ctx.textAlign = 'left';
+      ctx.font = `700 10px ${LS.CONFIG.FONTS.mono}`;
+      ctx.fillStyle = P.antiqueGoldLight;
+      ctx.fillText('ACHIEVEMENT UNLOCKED', x + 48, y + 19);
+
+      ctx.font = `600 13.5px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillStyle = P.ivory;
+      ctx.fillText(b.title, x + 48, y + 39);
       ctx.restore();
     }
 

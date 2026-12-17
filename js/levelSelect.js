@@ -65,6 +65,27 @@
         hoverT: 0,
         sheen: -0.4
       };
+      this._badgesBtn = {
+        id: 'badges',
+        label: '★ Badges (0/6)',
+        x: 1018,
+        y: 34,
+        w: 204,
+        h: 38,
+        hoverT: 0,
+        sheen: -0.4
+      };
+      this._badgesCloseBtn = {
+        id: 'badgesClose',
+        label: 'Close Badges [Esc]',
+        x: 520,
+        y: 572,
+        w: 240,
+        h: 44,
+        hoverT: 0,
+        sheen: -0.4
+      };
+      this.showBadgesModal = false;
       this._mapBar = { x: 350, y: 90, w: 580 };
     }
 
@@ -153,6 +174,7 @@
       this.hoveredIndex = -1;
       this.statusMessage = '';
       this.statusTimer = 0;
+      this.showBadgesModal = false;
 
       // Ensure selectedIndex points to a valid unlocked level (prefer currentLevelNumber)
       const currentIdx = Math.max(0, Math.min(this._cards.length - 1, (game.session.currentLevelNumber || 1) - 1));
@@ -174,6 +196,31 @@
       }
 
       const input = game.input;
+
+      // Badges Showcase Modal intercepts input while open
+      if (this.showBadgesModal) {
+        const hoverClose = input.isPointerInRect(
+          this._badgesCloseBtn.x,
+          this._badgesCloseBtn.y,
+          this._badgesCloseBtn.w,
+          this._badgesCloseBtn.h
+        );
+        this._animateBtn(this._badgesCloseBtn, hoverClose, dt);
+        game.setCursor(hoverClose ? 'pointer' : 'default');
+        if (input.wasKeyPressed('Escape') || input.wasKeyPressed('Enter')) {
+          game.audio.playShuttleClick();
+          this.showBadgesModal = false;
+          return;
+        }
+        if (input.pointer.justPressed) {
+          const outside = !input.isPointerInRect(240, 96, 800, 536);
+          if (hoverClose || outside) {
+            game.audio.playShuttleClick();
+            this.showBadgesModal = false;
+          }
+        }
+        return;
+      }
 
       // Escape returns to Main Menu
       if (input.wasKeyPressed('Escape') || input.wasKeyPressed('Backspace')) {
@@ -249,14 +296,21 @@
       const hoverEnding =
         showEnding &&
         input.isPointerInRect(this._endingBtn.x, this._endingBtn.y, this._endingBtn.w, this._endingBtn.h);
+      const hoverBadges = input.isPointerInRect(
+        this._badgesBtn.x,
+        this._badgesBtn.y,
+        this._badgesBtn.w,
+        this._badgesBtn.h
+      );
 
       this._animateBtn(this._backBtn, hoverBack, dt);
       this._animateBtn(this._playBtn, hoverPlay, dt);
       this._animateBtn(this._resetBtn, hoverReset, dt);
       this._animateBtn(this._endingBtn, hoverEnding, dt);
+      this._animateBtn(this._badgesBtn, hoverBadges, dt);
 
       game.setCursor(
-        this.hoveredIndex !== -1 || hoveredMapNode !== -1 || hoverBack || hoverPlay || hoverReset || hoverEnding
+        this.hoveredIndex !== -1 || hoveredMapNode !== -1 || hoverBack || hoverPlay || hoverReset || hoverEnding || hoverBadges
           ? 'pointer'
           : 'default'
       );
@@ -269,6 +323,11 @@
 
       // Pointer clicks
       if (input.pointer.justPressed) {
+        if (hoverBadges) {
+          game.audio.playShuttleClick();
+          this.showBadgesModal = true;
+          return;
+        }
         if (hoverBack) {
           game.audio.playShuttleClick();
           game.states.change('title');
@@ -387,6 +446,10 @@
 
       this._renderSelectedSynopsisBar(game, ctx);
       this._renderActionBar(game, ctx);
+
+      if (this.showBadgesModal) {
+        this._renderBadgesModal(game, ctx);
+      }
     }
 
     _renderParticles(ctx, game) {
@@ -964,7 +1027,102 @@
       if (showEnding) {
         this._drawFooterButton(ctx, this._endingBtn, true, false);
       }
+      const totalBadges = (LS.CONFIG.ACHIEVEMENTS || []).length;
+      this._badgesBtn.label = `★ Badges (${game.getUnlockedAchievementsCount()}/${totalBadges})`;
+      this._drawFooterButton(ctx, this._badgesBtn, true, false);
       this._drawFooterButton(ctx, this._resetBtn, hasProgress, false);
+    }
+
+    _renderBadgesModal(game, ctx) {
+      const P = LS.CONFIG.PALETTE;
+      const list = LS.CONFIG.ACHIEVEMENTS || [];
+      const unlockedCount = game.getUnlockedAchievementsCount();
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(4, 7, 18, 0.8)';
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      const mx = 240;
+      const my = 96;
+      const mw = 800;
+      const mh = 536;
+
+      this._roundRectPath(ctx, mx, my, mw, mh, 16);
+      const bg = ctx.createLinearGradient(mx, my, mx, my + mh);
+      bg.addColorStop(0, '#13244f');
+      bg.addColorStop(1, '#080f24');
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.strokeStyle = P.antiqueGoldLight;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = P.antiqueGoldLight;
+      ctx.font = `700 26px ${LS.CONFIG.FONTS.display}`;
+      ctx.fillText('ACHIEVEMENT BADGES', this.width * 0.5, my + 40);
+
+      ctx.font = `500 12.5px ${LS.CONFIG.FONTS.mono}`;
+      ctx.fillStyle = '#72e6ff';
+      ctx.fillText(`${unlockedCount} OF ${list.length} BADGES EARNED · SAVED AUTOMATICALLY`, this.width * 0.5, my + 68);
+
+      const cols = 2;
+      const cellW = 354;
+      const cellH = 104;
+      const gapX = 24;
+      const gapY = 18;
+      const startX = mx + (mw - (cellW * cols + gapX)) * 0.5;
+      const startY = my + 98;
+
+      for (let i = 0; i < list.length; i += 1) {
+        const badge = list[i];
+        const unlocked = game.hasAchievement(badge.id);
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const bx = startX + col * (cellW + gapX);
+        const by = startY + row * (cellH + gapY);
+
+        this._roundRectPath(ctx, bx, by, cellW, cellH, 12);
+        ctx.fillStyle = unlocked ? 'rgba(20, 36, 78, 0.92)' : 'rgba(9, 14, 30, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = unlocked ? badge.color : 'rgba(140, 152, 184, 0.25)';
+        ctx.lineWidth = unlocked ? 1.8 : 1;
+        ctx.stroke();
+
+        // Badge Seal Circle
+        const cx = bx + 38;
+        const cy = by + cellH * 0.5;
+        ctx.fillStyle = unlocked ? badge.color : 'rgba(24, 32, 58, 0.85)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = unlocked ? '#ffffff' : 'rgba(140, 152, 184, 0.32)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.fillStyle = unlocked ? '#071024' : 'rgba(174, 183, 207, 0.45)';
+        ctx.font = `700 16px ${LS.CONFIG.FONTS.mono}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(unlocked ? '★' : '🔒', cx, cy + 1);
+
+        // Text Details
+        ctx.textAlign = 'left';
+        ctx.font = `700 15px ${LS.CONFIG.FONTS.display}`;
+        ctx.fillStyle = unlocked ? P.antiqueGoldLight : 'rgba(174, 183, 207, 0.6)';
+        ctx.fillText(badge.title, bx + 72, by + 33);
+
+        ctx.font = `400 12.5px ${LS.CONFIG.FONTS.ui}`;
+        ctx.fillStyle = unlocked ? P.ivory : 'rgba(150, 162, 192, 0.5)';
+        ctx.fillText(badge.description, bx + 72, by + 58, cellW - 86);
+
+        ctx.font = `600 10px ${LS.CONFIG.FONTS.mono}`;
+        ctx.fillStyle = unlocked ? '#5ce6a0' : 'rgba(150, 162, 192, 0.42)';
+        ctx.fillText(unlocked ? '✓ UNLOCKED' : 'LOCKED', bx + 72, by + 82);
+      }
+      ctx.restore();
+
+      this._drawFooterButton(ctx, this._badgesCloseBtn, true, true);
     }
 
     _drawMiniStar(ctx, cx, cy, r, lit, P) {

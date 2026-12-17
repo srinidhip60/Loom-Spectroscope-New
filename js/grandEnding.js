@@ -169,7 +169,7 @@
       const stats = [
         { label: 'FINAL ADVENTURE SCORE', value: String(game.session.score), color: P.antiqueGoldLight },
         { label: 'CHAPTERS WOVEN', value: `${game.session.completedLevels.size} / ${LS.CONFIG.LEVELS.length}`, color: '#72e6ff' },
-        { label: 'LIGHT BANDS CAST', value: String(game.session.attempts), color: '#ffbe55' },
+        { label: 'BADGES EARNED', value: `${game.getUnlockedAchievementsCount()} / ${(LS.CONFIG.ACHIEVEMENTS || []).length}`, color: '#ffbe55' },
         { label: 'MASTER RANK', value: 'Grand Weaver', color: '#5ce6a0' }
       ];
       const colW = pw / stats.length;

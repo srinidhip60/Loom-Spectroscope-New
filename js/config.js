@@ -263,6 +263,45 @@
         ],
         description: 'Unlock all four elemental combo seals across 8 grand crystal bumpers to awaken the Master Spectroscope.'
       }
+    ]),
+
+    ACHIEVEMENTS: Object.freeze([
+      {
+        id: 'first_spectrum',
+        title: 'First Spectrum',
+        description: 'Complete Level 1: The First Spectrum.',
+        color: '#ffbe55'
+      },
+      {
+        id: 'crystal_tactician',
+        title: 'Crystal Tactician',
+        description: 'Land a multi-rebound (2+ bumpers) elemental lock match.',
+        color: '#72e6ff'
+      },
+      {
+        id: 'precision_weaver',
+        title: 'Precision Weaver',
+        description: 'Complete any chapter with zero mismatches and zero warp hits.',
+        color: '#5ce6a0'
+      },
+      {
+        id: 'perfect_attunement',
+        title: 'Perfect Attunement',
+        description: 'Earn a 3-Star mastery rating on any chapter.',
+        color: '#f6df9d'
+      },
+      {
+        id: 'resonance_adept',
+        title: 'Resonance Adept',
+        description: 'Harmonize all combos in Level 4: Elemental Resonance.',
+        color: '#ff5d7a'
+      },
+      {
+        id: 'grand_master',
+        title: 'Grand Spectroscope Master',
+        description: 'Complete all five chapters and awaken the Grand Spectroscope.',
+        color: '#b785ff'
+      }
     ])
   });
 })(window.LoomSpectroscope = window.LoomSpectroscope || {});

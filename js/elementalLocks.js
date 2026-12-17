@@ -181,7 +181,7 @@
             }
             lock.matchFlash = 1.0;
 
-            const reboundBonus = Math.min(3, bandObj.bumperBounces - 1) * 50;
+            const reboundBonus = Math.min(3, bandObj.bumperBounces - 1) * 60;
             const refractionBonus = bandObj.refracted ? 50 : 0;
             let points = 150 + reboundBonus + refractionBonus;
 
@@ -217,6 +217,8 @@
                   ? `All Elemental Locks harmonized! Resonance achieved!`
                   : `${lock.band.element} Lock unlocked via ${bandObj.bumperBounces}× rebound!`,
                 newlyCompleted,
+                bumperBounces: bandObj.bumperBounces,
+                mismatch: false,
                 points
               };
             }
@@ -244,6 +246,8 @@
                 ? `${emittedBand.element} (${emittedBand.wavelengthNm}nm) bound (${lock.hits}/${lock.requiredHits})! Next match ${missingBand.element} (${missingBand.wavelengthNm}nm, Key ${missingIdx + 1}).`
                 : `${lock.band.element} Lock charged (${lock.hits}/${lock.requiredHits}) — strike once more with ${lock.band.wavelengthNm} nm!`,
               newlyCompleted: false,
+              bumperBounces: bandObj.bumperBounces,
+              mismatch: false,
               points
             };
           }
@@ -267,6 +271,8 @@
             blockedDirect: false,
             statusText: `Wavelength mismatch (${emittedBand.wavelengthNm} nm) — lock requires ${neededText} nm.`,
             newlyCompleted: false,
+            bumperBounces: bandObj.bumperBounces,
+            mismatch: true,
             points: 0
           };
         }

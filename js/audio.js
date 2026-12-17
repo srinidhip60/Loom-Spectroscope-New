@@ -248,6 +248,127 @@
     }
 
     /**
+     * Play a crisp spectral prism emission sweep when launching a light band.
+     * @param {number} bandIndex
+     */
+    playLaunch(bandIndex) {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      const band = bands[((bandIndex % bands.length) + bands.length) % bands.length];
+      const now = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(band.freqHz * 0.78, now);
+      osc.frequency.exponentialRampToValueAtTime(band.freqHz * 1.18, now + 0.14);
+
+      const vol = this._effectiveSfxGain(0.11);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+
+    /**
+     * Play a glassy crystal ping pitched higher on consecutive angled rebounds.
+     * @param {number} bandIndex
+     * @param {number} [bounceCount=1]
+     */
+    playReflect(bandIndex, bounceCount = 1) {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const bands = LS.CONFIG.SPECTRAL_BANDS;
+      const band = bands[((bandIndex % bands.length) + bands.length) % bands.length];
+      const now = ctx.currentTime;
+      const multiplier = 1 + Math.min(4, Math.max(0, bounceCount - 1)) * 0.15;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(band.freqHz * 1.25 * multiplier, now);
+      osc.frequency.exponentialRampToValueAtTime(band.freqHz * 1.5 * multiplier, now + 0.09);
+
+      const vol = this._effectiveSfxGain(0.095);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    }
+
+    /**
+     * Play a descending harmonic cadence when all level attempts are exhausted.
+     */
+    playLevelFailure() {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const notes = [261.63, 220.0, 174.61];
+      notes.forEach((freq, idx) => {
+        const start = now + idx * 0.12;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.88, start + 0.26);
+
+        const vol = this._effectiveSfxGain(0.11);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(vol, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.36);
+      });
+    }
+
+    /**
+     * Play an antique-gold twin chime when unlocking an achievement badge.
+     */
+    playAchievement() {
+      if (!this.soundEnabled) return;
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const notes = [587.33, 880.0, 1174.66];
+      notes.forEach((freq, idx) => {
+        const start = now + idx * 0.07;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+
+        const vol = this._effectiveSfxGain(0.09);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(vol, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.58);
+      });
+    }
+
+    /**
      * Play a soft wooden loom shuttle click.
      */
     playShuttleClick() {

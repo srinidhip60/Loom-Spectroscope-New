@@ -478,7 +478,8 @@
         return;
       }
 
-      // Active Gameplay Instant Restart shortcut [R]
+      // Active Gameplay Instant Restart shortcut [R] & Elapsed Time Tracking
+      game.session.levelElapsedSec += dt;
       if (input.wasKeyPressed('KeyR')) {
         game.audio.playShuttleClick();
         game.startLevel(game.getCurrentLevel().number);
@@ -699,7 +700,11 @@
       this.emitter.cooldown = 0.18;
       this.emitter.recoil = 1;
       game.recordAttempt();
-      game.audio.playSpectralChime(bandIdx, 0.09);
+      if (typeof game.audio.playLaunch === 'function') {
+        game.audio.playLaunch(bandIdx);
+      } else {
+        game.audio.playSpectralChime(bandIdx, 0.09);
+      }
       this._spawnCollisionEffects(sx, sy, LS.CONFIG.SPECTRAL_BANDS[bandIdx].color, 7, false);
     }
 
@@ -828,9 +833,13 @@
             game.audio.playHazardHit();
 
             if (!this.levelCompleted) {
+              game.session.levelWarpHits += 1;
               const left = game.loseAttempt();
               if (left <= 0) {
                 this.outOfAttempts = true;
+                if (typeof game.audio.playLevelFailure === 'function') {
+                  game.audio.playLevelFailure();
+                }
                 this._setStatus('Weave severed! All available attempts exhausted — retry chapter.', 8.0);
               } else {
                 this._setStatus(
@@ -861,7 +870,11 @@
             bumperHit.bumper.lastHitColor = bandColor;
             this._spawnReboundBurst(bumperHit.hx, bumperHit.hy, bandColor, b.bumperBounces);
             this._triggerShake(b.bumperBounces >= 2 ? 4.0 : 2.3, 0.14);
-            game.audio.playSpectralChime(b.bandIndex, 0.09);
+            if (typeof game.audio.playReflect === 'function') {
+              game.audio.playReflect(b.bandIndex, b.bumperBounces);
+            } else {
+              game.audio.playSpectralChime(b.bandIndex, 0.09);
+            }
             continue;
           }
 
@@ -966,8 +979,15 @@
         game.audio.playShuttleClick();
       }
 
+      if (result.mismatch) {
+        game.session.levelMismatches += 1;
+      }
+
       if (result.points > 0) {
         game.addLevelResonancePoints(result.points);
+        if (result.bumperBounces >= 2 && typeof game.unlockAchievement === 'function') {
+          game.unlockAchievement('crystal_tactician');
+        }
       }
 
       if (result.newlyCompleted && !this.levelCompleted) {
@@ -2725,31 +2745,35 @@
         { label: 'Elemental Locks & Rebounds', value: `+${breakdown.resonancePoints}` },
         { label: `Chapter Clear Base (Level ${lvl.number})`, value: `+${breakdown.baseBonus}` },
         {
-          label: `Attempts Remaining (${breakdown.attemptsRemaining}/${breakdown.maxAttempts} × 60)`,
+          label: `Fewer Hits & Attempts (${breakdown.attemptsRemaining}/${breakdown.maxAttempts} left)`,
           value: `+${breakdown.attemptsBonus}`
         },
-        { label: `Weaving Efficiency (${breakdown.shotsFired} shots)`, value: `+${breakdown.efficiencyBonus}` }
+        { label: `Weaving Efficiency (${breakdown.shotsFired} shots)`, value: `+${breakdown.efficiencyBonus}` },
+        {
+          label: `Completion Time (${breakdown.completionSeconds || Math.max(1, Math.round(game.session.levelElapsedSec || 1))}s)`,
+          value: `+${breakdown.timeBonus || 0}`
+        }
       ];
 
-      let ry = by + 26;
+      let ry = by + 20;
       for (const row of rows) {
         ctx.textAlign = 'left';
-        ctx.font = `400 13.5px ${LS.CONFIG.FONTS.ui}`;
+        ctx.font = `400 12.5px ${LS.CONFIG.FONTS.ui}`;
         ctx.fillStyle = P.mutedText;
         ctx.fillText(row.label, bx + 20, ry);
 
         ctx.textAlign = 'right';
-        ctx.font = `600 14px ${LS.CONFIG.FONTS.mono}`;
+        ctx.font = `600 13px ${LS.CONFIG.FONTS.mono}`;
         ctx.fillStyle = P.ivory;
         ctx.fillText(row.value, bx + bw - 20, ry);
-        ry += 28;
+        ry += 23;
       }
 
       // Divider
       ctx.strokeStyle = 'rgba(212, 175, 90, 0.45)';
       ctx.beginPath();
-      ctx.moveTo(bx + 18, by + 138);
-      ctx.lineTo(bx + bw - 18, by + 138);
+      ctx.moveTo(bx + 18, by + 136);
+      ctx.lineTo(bx + bw - 18, by + 136);
       ctx.stroke();
 
       // Total Level Score & Cumulative Total
