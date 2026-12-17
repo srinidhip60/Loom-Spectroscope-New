@@ -99,7 +99,12 @@
         icon: 'prism',
         targetBandIndex: 3, // Skyline Strand (480 nm)
         requiredBands: [3],
-        description: 'Part the dusk beams through the attic prism to awaken the first warp thread.'
+        bumpers: [
+          { cx: 345, cy: 430, length: 165, normalDeg: -22 },
+          { cx: 935, cy: 430, length: 165, normalDeg: -158 },
+          { cx: 1005, cy: 255, length: 140, normalDeg: -140 }
+        ],
+        description: 'Rebound dusk rays off an angled bumper wall to awaken the first elemental lock.'
       },
       {
         number: 2,
@@ -110,7 +115,13 @@
         icon: 'crystal',
         targetBandIndex: 1, // Saffron Weft (590 nm)
         requiredBands: [1, 3],
-        description: 'Reflect refracted amber rays across twin quartz mirrors to bridge the frame.'
+        bumpers: [
+          { cx: 335, cy: 445, length: 165, normalDeg: -23 },
+          { cx: 945, cy: 445, length: 165, normalDeg: -157 },
+          { cx: 230, cy: 265, length: 145, normalDeg: -40 },
+          { cx: 1050, cy: 265, length: 145, normalDeg: -140 }
+        ],
+        description: 'Bank refracted amber and skyline rays off twin angled crystal walls.'
       },
       {
         number: 3,
@@ -121,7 +132,13 @@
         icon: 'warp',
         targetBandIndex: 2, // Moss Filament (530 nm)
         requiredBands: [2, 4],
-        description: 'Unlace crossed viridian filaments without snapping the ancient tension cords.'
+        bumpers: [
+          { cx: 340, cy: 448, length: 165, normalDeg: -13 },
+          { cx: 965, cy: 448, length: 165, normalDeg: -156 },
+          { cx: 220, cy: 268, length: 150, normalDeg: -32 },
+          { cx: 1040, cy: 268, length: 150, normalDeg: -155 }
+        ],
+        description: 'Bounce moss and astral bands around the central warp to unlock sealed threads.'
       },
       {
         number: 4,
@@ -132,7 +149,14 @@
         icon: 'elements',
         targetBandIndex: 0, // Ember Warp (650 nm)
         requiredBands: [0, 1, 2],
-        description: 'Harmonize ember, tide, and gale wavelengths into a single living chord.'
+        bumpers: [
+          { cx: 360, cy: 452, length: 165, normalDeg: -22 },
+          { cx: 920, cy: 452, length: 165, normalDeg: -169 },
+          { cx: 245, cy: 255, length: 150, normalDeg: -21 },
+          { cx: 1035, cy: 270, length: 145, normalDeg: -152 },
+          { cx: 780, cy: 248, length: 130, normalDeg: -145 }
+        ],
+        description: 'Carom ember, saffron, and moss rays off angled bumpers to align all three locks.'
       },
       {
         number: 5,
@@ -143,7 +167,15 @@
         icon: 'spectroscope',
         targetBandIndex: 4, // Astral Silk (415 nm)
         requiredBands: [0, 2, 3, 4],
-        description: 'Align the astral astrolabe to weave the final celestial tapestry.'
+        bumpers: [
+          { cx: 340, cy: 452, length: 160, normalDeg: -14 },
+          { cx: 935, cy: 448, length: 160, normalDeg: -162 },
+          { cx: 225, cy: 265, length: 145, normalDeg: -21 },
+          { cx: 1040, cy: 270, length: 145, normalDeg: -156 },
+          { cx: 485, cy: 238, length: 130, normalDeg: -148 },
+          { cx: 795, cy: 238, length: 130, normalDeg: -32 }
+        ],
+        description: 'Master multi-angle rebounds across six crystal bumper walls to weave the grand seal.'
       }
     ])
   });

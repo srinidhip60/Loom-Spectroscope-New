@@ -2,13 +2,15 @@
   'use strict';
 
   /**
-   * Shuttle-Weft Spectroscope Gameplay System.
-   * Implements:
-   * - Controllable light emitter with Mouse & Keyboard angle aiming
-   * - Launches animated spectral light bands across the loom chamber
-   * - Movable Shuttle-Weft Spectroscope along the horizontal weft rail (A/D, ←/→, or drag)
-   * - Prismatic refraction & dispersion into colored spectral rays
-   * - Top Absorption Line Indicators (Fraunhofer gaps) that ignite when matched
+   * Shuttle-Weft Spectroscope Gameplay System with Vector-Based Angled Bumper Walls.
+   *
+   * Core mechanics:
+   * - Controllable light emitter with responsive Mouse & Keyboard angle aiming
+   * - Launches animated spectral light bands with multi-layered glow trails
+   * - Movable Shuttle-Weft Spectroscope along the horizontal weft rail
+   * - Exact ray-capsule collision detection & vector reflection off angled bumper walls
+   * - Elemental locks (absorption lines) accept ONLY indirect rebounds (bumperBounces >= 1)
+   * - Direct light paths are blocked by the lock shield barrier
    */
   class SpectroscopeSystem {
     constructor(width, height) {
@@ -24,7 +26,7 @@
         bottom: 634
       };
 
-      // Top Absorption Spectrum Bar
+      // Top Elemental Absorption Spectrum Bar
       this.spectrumBar = {
         x: 180,
         y: 100,
@@ -37,9 +39,9 @@
       this.emitter = {
         x: 640,
         y: 594,
-        angle: -Math.PI * 0.5, // Straight up (-90 deg)
-        minAngle: -Math.PI + 0.3, // -162.8 deg
-        maxAngle: -0.3, // -17.2 deg
+        angle: -Math.PI * 0.5,
+        minAngle: -Math.PI + 0.28,
+        maxAngle: -0.28,
         cooldown: 0,
         recoil: 0
       };
@@ -53,15 +55,22 @@
         minX: 168,
         maxX: 1112,
         vx: 0,
-        prismTilt: 0, // -0.45..+0.45 rad
+        prismTilt: 0,
         dragging: false,
         pulse: 0
       };
 
-      this.bands = []; // Active flying light bands
-      this.sparks = []; // Impact / resonance particles
+      this.bumpers = [];
+      this.bands = [];
+      this.sparks = [];
+      this.rings = [];
       this.matchedBands = new Set();
       this.levelCompleted = false;
+
+      // Direct-path barrier feedback
+      this.shieldFlash = 0;
+      this.shieldFlashX = 640;
+
       this.statusText = '';
       this.statusTimer = 0;
 
@@ -90,13 +99,45 @@
       }));
     }
 
+    _buildBumpersForLevel(lvl) {
+      const specs = Array.isArray(lvl.bumpers) ? lvl.bumpers : [];
+      return specs.map((spec, idx) => {
+        const normalRad = (spec.normalDeg * Math.PI) / 180;
+        const nx = Math.cos(normalRad);
+        const ny = Math.sin(normalRad);
+        const tx = -ny;
+        const ty = nx;
+        const half = spec.length * 0.5;
+        return {
+          id: `bumper-${idx}`,
+          cx: spec.cx,
+          cy: spec.cy,
+          length: spec.length,
+          x1: spec.cx - tx * half,
+          y1: spec.cy - ty * half,
+          x2: spec.cx + tx * half,
+          y2: spec.cy + ty * half,
+          nx,
+          ny,
+          tx,
+          ty,
+          radius: 7,
+          hitGlow: 0,
+          lastHitColor: LS.CONFIG.PALETTE.antiqueGoldLight
+        };
+      });
+    }
+
     enter(game) {
       const lvl = game.getCurrentLevel();
       this.time = 0;
+      this.bumpers = this._buildBumpersForLevel(lvl);
       this.bands = [];
       this.sparks = [];
+      this.rings = [];
       this.matchedBands = new Set();
       this.levelCompleted = game.isLevelCompleted(lvl.number);
+      this.shieldFlash = 0;
 
       if (this.levelCompleted) {
         for (const bIdx of this._getRequiredBands(lvl)) {
@@ -119,7 +160,7 @@
       this._setStatus(
         this.levelCompleted
           ? `Level ${lvl.number} woven! Experiment freely or advance to the next chapter.`
-          : `Aim with Mouse or ↑/↓ · Slide Shuttle with A/D (←/→) · Match absorption lines (${reqNames})`
+          : `Rebound rays off angled bumper walls to unlock elemental locks (${reqNames}) — direct paths are shielded!`
       );
     }
 
@@ -148,22 +189,19 @@
 
     update(game, dt) {
       this.time += dt;
-      if (this.statusTimer > 0) {
-        this.statusTimer = Math.max(0, this.statusTimer - dt);
-      }
-      if (this.emitter.cooldown > 0) {
-        this.emitter.cooldown = Math.max(0, this.emitter.cooldown - dt);
-      }
-      if (this.emitter.recoil > 0) {
-        this.emitter.recoil = Math.max(0, this.emitter.recoil - dt * 5);
-      }
-      if (this.shuttle.pulse > 0) {
-        this.shuttle.pulse = Math.max(0, this.shuttle.pulse - dt * 3);
+      if (this.statusTimer > 0) this.statusTimer = Math.max(0, this.statusTimer - dt);
+      if (this.emitter.cooldown > 0) this.emitter.cooldown = Math.max(0, this.emitter.cooldown - dt);
+      if (this.emitter.recoil > 0) this.emitter.recoil = Math.max(0, this.emitter.recoil - dt * 5);
+      if (this.shuttle.pulse > 0) this.shuttle.pulse = Math.max(0, this.shuttle.pulse - dt * 3);
+      if (this.shieldFlash > 0) this.shieldFlash = Math.max(0, this.shieldFlash - dt * 2.8);
+
+      for (const b of this.bumpers) {
+        if (b.hitGlow > 0) b.hitGlow = Math.max(0, b.hitGlow - dt * 2.5);
       }
 
       const input = game.input;
 
-      // 1. Reusable HUD Update first
+      // 1. Reusable HUD Update
       const hudResult = game.hud.update(game, dt, {
         allowCycleBand: true,
         onCycleBand: (idx) => {
@@ -171,9 +209,7 @@
           this._setStatus(`Emitter tuned to ${b.name} (${b.wavelengthNm} nm).`, 3.2);
         }
       });
-      if (hudResult.consumed) {
-        return;
-      }
+      if (hudResult.consumed) return;
 
       // 2. Navigation shortcuts
       if (input.wasKeyPressed('Escape') || input.wasKeyPressed('KeyP')) {
@@ -200,7 +236,7 @@
         this._selectBand(game, nextIdx);
       }
 
-      // 4. Shuttle-Weft Spectroscope Movement (A/D, ArrowLeft/ArrowRight, or Rail Drag)
+      // 4. Shuttle-Weft Spectroscope Movement (A/D, ArrowLeft/ArrowRight, or Drag)
       let shuttleDir = 0;
       if (input.isKeyDown('KeyA') || input.isKeyDown('ArrowLeft')) shuttleDir -= 1;
       if (input.isKeyDown('KeyD') || input.isKeyDown('ArrowRight')) shuttleDir += 1;
@@ -223,7 +259,6 @@
         );
       }
 
-      // Pointer drag on shuttle or weft rail
       const overShuttle = input.isPointerInRect(
         this.shuttle.x - this.shuttle.w * 0.5 - 12,
         this.shuttle.y - this.shuttle.h * 0.5 - 12,
@@ -267,7 +302,7 @@
         );
       }
 
-      // 6. Bottom Dock Hover & Click Handling
+      // 6. Bottom Dock Hover & Clicks
       const hoverLoft = input.isPointerInRect(
         this.loftBtn.x,
         this.loftBtn.y,
@@ -301,14 +336,14 @@
       const clickable = Boolean(
         hudResult.hovered || overShuttle || hoverLoft || hoverLaunch || hoverNext || hoveredSwatch !== -1
       );
-      game.setCursor(this.shuttle.dragging ? 'grabbing' : overShuttle ? 'grab' : clickable ? 'pointer' : 'crosshair');
+      game.setCursor(
+        this.shuttle.dragging ? 'grabbing' : overShuttle ? 'grab' : clickable ? 'pointer' : 'crosshair'
+      );
 
-      // Keyboard Launch
       if (input.wasKeyPressed('Space')) {
         this._launchLightBand(game);
       }
 
-      // Pointer Clicks
       if (input.pointer.justPressed) {
         if (hoverLoft) {
           game.audio.playShuttleClick();
@@ -346,9 +381,9 @@
         }
       }
 
-      // 7. Update Flying Light Bands & Particles
+      // 7. Update Flying Light Bands & Effects
       this._updateBands(game, dt);
-      this._updateSparks(dt);
+      this._updateEffects(dt);
     }
 
     _selectBand(game, index) {
@@ -374,7 +409,9 @@
         vy: Math.sin(this.emitter.angle) * speed,
         bandIndex: bandIdx,
         refracted: false,
+        bumperBounces: 0,
         bounces: 0,
+        lastBumperId: null,
         trail: [{ x: sx, y: sy }],
         alive: true
       });
@@ -383,38 +420,159 @@
       this.emitter.recoil = 1;
       game.recordAttempt();
       game.audio.playSpectralChime(bandIdx, 0.09);
-      this._spawnSparks(sx, sy, LS.CONFIG.SPECTRAL_BANDS[bandIdx].color, 7);
+      this._spawnCollisionEffects(sx, sy, LS.CONFIG.SPECTRAL_BANDS[bandIdx].color, 7, false);
+    }
+
+    /* ----------------------------------------------------------------------
+       Vector Collision & Reflection Solver (Shared by Gameplay & Aim Preview)
+       ---------------------------------------------------------------------- */
+
+    _reflectVector(vx, vy, nx, ny) {
+      const dot = vx * nx + vy * ny;
+      return {
+        rx: vx - 2 * dot * nx,
+        ry: vy - 2 * dot * ny
+      };
+    }
+
+    /**
+     * Continuous ray-capsule intersection against all angled bumper walls.
+     * Tests both offset reflective side faces and rounded endcaps.
+     */
+    _findNearestBumperHit(ox, oy, dx, dy, ignoreBumperId) {
+      let best = null;
+
+      for (const b of this.bumpers) {
+        if (b.id === ignoreBumperId) continue;
+
+        const dot = dx * b.nx + dy * b.ny;
+        const fnx = dot <= 0 ? b.nx : -b.nx;
+        const fny = dot <= 0 ? b.ny : -b.ny;
+        const faceDot = dx * fnx + dy * fny;
+
+        // 1. Offset face segment intersection
+        if (faceDot < -1e-6) {
+          const sx = b.x2 - b.x1;
+          const sy = b.y2 - b.y1;
+          const ax = b.x1 + fnx * b.radius;
+          const ay = b.y1 + fny * b.radius;
+          const denom = dx * sy - dy * sx;
+
+          if (Math.abs(denom) > 1e-7) {
+            const qpx = ax - ox;
+            const qpy = ay - oy;
+            const t = (qpx * sy - qpy * sx) / denom;
+            const u = (qpx * dy - qpy * dx) / denom;
+
+            if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+              if (!best || t < best.t) {
+                best = {
+                  bumper: b,
+                  t,
+                  hx: ox + dx * t,
+                  hy: oy + dy * t,
+                  nx: fnx,
+                  ny: fny
+                };
+              }
+            }
+          }
+        }
+
+        // 2. Rounded brass endcap intersections
+        const caps = [
+          [b.x1, b.y1],
+          [b.x2, b.y2]
+        ];
+        const a = dx * dx + dy * dy;
+        if (a > 1e-8) {
+          for (const [cx, cy] of caps) {
+            const fx = ox - cx;
+            const fy = oy - cy;
+            const bCoef = 2 * (fx * dx + fy * dy);
+            const cCoef = fx * fx + fy * fy - b.radius * b.radius;
+            const disc = bCoef * bCoef - 4 * a * cCoef;
+            if (disc >= 0) {
+              const sqrtDisc = Math.sqrt(disc);
+              const t = (-bCoef - sqrtDisc) / (2 * a);
+              if (t >= 0 && t <= 1) {
+                const hx = ox + dx * t;
+                const hy = oy + dy * t;
+                const len = Math.hypot(hx - cx, hy - cy) || 1;
+                const enx = (hx - cx) / len;
+                const eny = (hy - cy) / len;
+                if (dx * enx + dy * eny < 0 && (!best || t < best.t)) {
+                  best = { bumper: b, t, hx, hy, nx: enx, ny: eny };
+                }
+              }
+            }
+          }
+        }
+      }
+
+      return best;
     }
 
     _updateBands(game, dt) {
-      const subSteps = 3;
+      const subSteps = 4;
       const stepDt = dt / subSteps;
 
       for (const b of this.bands) {
         if (!b.alive) continue;
+        const bandColor = LS.CONFIG.SPECTRAL_BANDS[b.bandIndex].color;
 
         for (let s = 0; s < subSteps; s += 1) {
           if (!b.alive) break;
-          const prevY = b.y;
-          b.x += b.vx * stepDt;
-          b.y += b.vy * stepDt;
 
-          // Left / Right Loom Frame Upright Reflection
+          const prevX = b.x;
+          const prevY = b.y;
+          const stepDx = b.vx * stepDt;
+          const stepDy = b.vy * stepDt;
+
+          // 1. Check Angled Bumper Wall Collision first
+          const bumperHit = this._findNearestBumperHit(prevX, prevY, stepDx, stepDy, b.lastBumperId);
+          if (bumperHit) {
+            b.x = bumperHit.hx + bumperHit.nx * 0.8;
+            b.y = bumperHit.hy + bumperHit.ny * 0.8;
+            const { rx, ry } = this._reflectVector(b.vx, b.vy, bumperHit.nx, bumperHit.ny);
+            b.vx = rx;
+            b.vy = ry;
+            b.bumperBounces += 1;
+            b.bounces += 1;
+            b.lastBumperId = bumperHit.bumper.id;
+
+            // Record exact vertex in trail for crisp angled corners
+            b.trail.push({ x: bumperHit.hx, y: bumperHit.hy });
+
+            bumperHit.bumper.hitGlow = 1;
+            bumperHit.bumper.lastHitColor = bandColor;
+            this._spawnCollisionEffects(bumperHit.hx, bumperHit.hy, bandColor, 14, true);
+            game.audio.playSpectralChime(b.bandIndex, 0.09);
+            continue;
+          }
+
+          b.x += stepDx;
+          b.y += stepDy;
+          b.lastBumperId = null;
+
+          // 2. Left / Right Loom Frame Upright Reflection
           if (b.x <= this.bounds.left) {
-            b.x = this.bounds.left;
+            b.x = this.bounds.left + 0.5;
             b.vx = Math.abs(b.vx);
             b.bounces += 1;
-            this._spawnSparks(b.x, b.y, LS.CONFIG.SPECTRAL_BANDS[b.bandIndex].color, 6);
+            b.trail.push({ x: this.bounds.left, y: b.y });
+            this._spawnCollisionEffects(b.x, b.y, bandColor, 7, false);
             game.audio.playShuttleClick();
           } else if (b.x >= this.bounds.right) {
-            b.x = this.bounds.right;
+            b.x = this.bounds.right - 0.5;
             b.vx = -Math.abs(b.vx);
             b.bounces += 1;
-            this._spawnSparks(b.x, b.y, LS.CONFIG.SPECTRAL_BANDS[b.bandIndex].color, 6);
+            b.trail.push({ x: this.bounds.right, y: b.y });
+            this._spawnCollisionEffects(b.x, b.y, bandColor, 7, false);
             game.audio.playShuttleClick();
           }
 
-          // Shuttle-Weft Spectroscope Prism Interception
+          // 3. Shuttle-Weft Spectroscope Prism Interception
           if (
             !b.refracted &&
             b.vy < 0 &&
@@ -432,27 +590,29 @@
             b.vx = Math.cos(exitAngle) * speed;
             b.vy = Math.sin(exitAngle) * speed;
             b.y = this.shuttle.y - 2;
+            b.trail.push({ x: b.x, y: this.shuttle.y });
 
-            const color = LS.CONFIG.SPECTRAL_BANDS[b.bandIndex].color;
-            this._spawnSparks(b.x, b.y, color, 14);
+            this._spawnCollisionEffects(b.x, b.y, bandColor, 14, true);
             game.audio.playSpectralChime(b.bandIndex, 0.11);
           }
 
-          // Absorption Spectrum Bar Arrival
-          if (b.y <= this.spectrumBar.y + this.spectrumBar.h) {
+          // 4. Elemental Lock / Spectrum Bar Arrival
+          if (b.y <= this.spectrumBar.y + this.spectrumBar.h + 4) {
             this._handleSpectrumHit(game, b);
             b.alive = false;
             break;
           }
 
-          if (b.bounces > 5 || b.y > this.bounds.bottom + 20) {
+          // 5. Bottom floor termination
+          if (b.bounces > 8 || b.y >= this.bounds.bottom) {
+            this._spawnCollisionEffects(b.x, Math.min(b.y, this.bounds.bottom), bandColor, 6, false);
             b.alive = false;
             break;
           }
         }
 
         b.trail.push({ x: b.x, y: b.y });
-        if (b.trail.length > 18) {
+        while (b.trail.length > 28) {
           b.trail.shift();
         }
       }
@@ -469,22 +629,35 @@
       const required = this._getRequiredBands(lvl);
       const emittedBand = LS.CONFIG.SPECTRAL_BANDS[bandObj.bandIndex];
 
-      // Check proximity to each required absorption line slot
+      // Prevent direct light paths from activating elemental locks!
+      if (bandObj.bumperBounces < 1) {
+        this.shieldFlash = 1;
+        this.shieldFlashX = Math.max(this.spectrumBar.x, Math.min(this.spectrumBar.x + this.spectrumBar.w, bandObj.x));
+        this._spawnCollisionEffects(bandObj.x, this.spectrumBar.y + this.spectrumBar.h + 4, '#ff6b8b', 14, true);
+        game.audio.playShuttleClick();
+        this._setStatus(
+          'Direct path blocked! Elemental locks only open via indirect angled bumper rebounds.',
+          4.2
+        );
+        return;
+      }
+
+      // Indirect rebound check against required elemental locks
       for (const reqIdx of required) {
         const slotX = this._getSlotX(reqIdx);
-        if (Math.abs(bandObj.x - slotX) <= 30) {
+        if (Math.abs(bandObj.x - slotX) <= 32) {
           if (reqIdx === bandObj.bandIndex) {
             const firstMatch = !this.matchedBands.has(reqIdx);
             this.matchedBands.add(reqIdx);
-            this._spawnSparks(slotX, this.spectrumBar.y + 19, emittedBand.color, 22);
+            this._spawnCollisionEffects(slotX, this.spectrumBar.y + 19, emittedBand.color, 26, true);
             game.audio.playSpectralChime(reqIdx, 0.15);
 
             if (firstMatch) {
-              game.session.score += 150 + (bandObj.refracted ? 50 : 0);
+              const reboundBonus = Math.min(3, bandObj.bumperBounces - 1) * 50;
+              game.session.score += 200 + reboundBonus + (bandObj.refracted ? 50 : 0);
               game._saveProgress();
             }
 
-            // Check full chapter completion
             const allMatched = required.every((idx) => this.matchedBands.has(idx));
             if (allMatched && !this.levelCompleted) {
               this.levelCompleted = true;
@@ -495,81 +668,125 @@
               );
             } else {
               this._setStatus(
-                `Matched ${emittedBand.name} (${emittedBand.wavelengthNm} nm) absorption line!`,
-                3.5
+                `Elemental Lock ${emittedBand.wavelengthNm}nm ignited via ${bandObj.bumperBounces}× angled rebound!`,
+                3.6
               );
             }
             return;
           }
 
           const targetBand = LS.CONFIG.SPECTRAL_BANDS[reqIdx];
-          this._spawnSparks(bandObj.x, this.spectrumBar.y + 19, '#ff6b8b', 8);
+          this._spawnCollisionEffects(bandObj.x, this.spectrumBar.y + 19, '#ff6b8b', 10, false);
           this._setStatus(
-            `Wrong wavelength for ${targetBand.wavelengthNm} nm gap — switch to ${targetBand.name} (Key ${reqIdx + 1}).`,
-            3.5
+            `Wrong wavelength for ${targetBand.wavelengthNm} nm lock — attune to ${targetBand.name} (Key ${reqIdx + 1}).`,
+            3.6
           );
           return;
         }
       }
 
-      this._spawnSparks(bandObj.x, this.spectrumBar.y + 19, emittedBand.color, 7);
+      this._spawnCollisionEffects(bandObj.x, this.spectrumBar.y + 19, emittedBand.color, 8, false);
     }
 
-    _spawnSparks(x, y, color, count) {
+    _spawnCollisionEffects(x, y, color, count, withRing) {
       for (let i = 0; i < count; i += 1) {
-        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.6;
-        const speed = 45 + Math.random() * 140;
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.55;
+        const speed = 50 + Math.random() * 155;
         this.sparks.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          life: 0.35 + Math.random() * 0.35,
-          maxLife: 0.7,
+          life: 0.35 + Math.random() * 0.38,
+          maxLife: 0.73,
           color,
-          size: 1.8 + Math.random() * 2.2
+          size: 1.8 + Math.random() * 2.4
+        });
+      }
+      if (withRing) {
+        this.rings.push({
+          x,
+          y,
+          radius: 6,
+          maxRadius: 38,
+          life: 0.42,
+          maxLife: 0.42,
+          color
         });
       }
     }
 
-    _updateSparks(dt) {
+    _updateEffects(dt) {
       for (const s of this.sparks) {
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        s.vx *= 0.94;
-        s.vy *= 0.94;
+        s.vx *= 0.93;
+        s.vy *= 0.93;
         s.life -= dt;
       }
       this.sparks = this.sparks.filter((s) => s.life > 0);
+
+      for (const r of this.rings) {
+        r.life -= dt;
+        const progress = 1 - Math.max(0, r.life / r.maxLife);
+        r.radius = 6 + (r.maxRadius - 6) * progress;
+      }
+      this.rings = this.rings.filter((r) => r.life > 0);
     }
 
     /**
-     * Compute a live dotted preview ray from emitter -> shuttle -> spectrum bar.
+     * Exact live preview trajectory using the identical bumper & shuttle reflection solver.
      */
     _computeAimPreview(activeBandIndex) {
-      const points = [];
+      const segments = [];
+      const reboundNodes = [];
       let x = this.emitter.x + Math.cos(this.emitter.angle) * 28;
       let y = this.emitter.y + Math.sin(this.emitter.angle) * 28;
       let vx = Math.cos(this.emitter.angle);
       let vy = Math.sin(this.emitter.angle);
       let refracted = false;
+      let bumperBounces = 0;
+      let lastBumperId = null;
 
-      points.push({ x, y });
-
+      let currentSegment = { indirect: false, points: [{ x, y }] };
       const stepSize = 8;
-      for (let i = 0; i < 110; i += 1) {
+
+      for (let i = 0; i < 140; i += 1) {
+        const prevX = x;
         const prevY = y;
-        x += vx * stepSize;
-        y += vy * stepSize;
+        const stepDx = vx * stepSize;
+        const stepDy = vy * stepSize;
+
+        const hit = this._findNearestBumperHit(prevX, prevY, stepDx, stepDy, lastBumperId);
+        if (hit) {
+          currentSegment.points.push({ x: hit.hx, y: hit.hy });
+          segments.push(currentSegment);
+
+          const { rx, ry } = this._reflectVector(vx, vy, hit.nx, hit.ny);
+          vx = rx;
+          vy = ry;
+          x = hit.hx + hit.nx * 0.8;
+          y = hit.hy + hit.ny * 0.8;
+          bumperBounces += 1;
+          lastBumperId = hit.bumper.id;
+          reboundNodes.push({ x: hit.hx, y: hit.hy });
+
+          currentSegment = { indirect: true, points: [{ x: hit.hx, y: hit.hy }] };
+          continue;
+        }
+
+        x += stepDx;
+        y += stepDy;
+        lastBumperId = null;
 
         if (x <= this.bounds.left) {
-          x = this.bounds.left;
+          x = this.bounds.left + 0.5;
           vx = Math.abs(vx);
-          points.push({ x, y });
+          currentSegment.points.push({ x: this.bounds.left, y });
         } else if (x >= this.bounds.right) {
-          x = this.bounds.right;
+          x = this.bounds.right - 0.5;
           vx = -Math.abs(vx);
-          points.push({ x, y });
+          currentSegment.points.push({ x: this.bounds.right, y });
         }
 
         if (
@@ -580,7 +797,7 @@
           Math.abs(x - this.shuttle.x) <= this.shuttle.w * 0.5
         ) {
           refracted = true;
-          points.push({ x, y: this.shuttle.y });
+          currentSegment.points.push({ x, y: this.shuttle.y });
           const hitOffset = (x - this.shuttle.x) / (this.shuttle.w * 0.5);
           const dispersionOffset = (activeBandIndex - 2) * 0.08;
           const exitAngle =
@@ -590,20 +807,46 @@
           y = this.shuttle.y - 2;
         }
 
-        if (y <= this.spectrumBar.y + this.spectrumBar.h) {
-          points.push({ x, y: this.spectrumBar.y + this.spectrumBar.h });
-          break;
+        if (y <= this.spectrumBar.y + this.spectrumBar.h + 4) {
+          currentSegment.points.push({ x, y: this.spectrumBar.y + this.spectrumBar.h + 4 });
+          segments.push(currentSegment);
+          return {
+            segments,
+            reboundNodes,
+            hitTop: true,
+            endX: x,
+            endY: this.spectrumBar.y + this.spectrumBar.h + 4,
+            validIndirect: bumperBounces >= 1
+          };
+        }
+
+        if (y >= this.bounds.bottom) {
+          currentSegment.points.push({ x, y: this.bounds.bottom });
+          segments.push(currentSegment);
+          return {
+            segments,
+            reboundNodes,
+            hitTop: false,
+            endX: x,
+            endY: this.bounds.bottom,
+            validIndirect: bumperBounces >= 1
+          };
         }
       }
 
-      if (points[points.length - 1].y > this.spectrumBar.y + this.spectrumBar.h) {
-        points.push({ x, y });
-      }
-      return { points, refracted };
+      currentSegment.points.push({ x, y });
+      segments.push(currentSegment);
+      return {
+        segments,
+        reboundNodes,
+        hitTop: false,
+        endX: x,
+        endY: y,
+        validIndirect: bumperBounces >= 1
+      };
     }
 
     render(game, ctx) {
-      const P = LS.CONFIG.PALETTE;
       const lvl = game.getCurrentLevel();
       const activeBand = LS.CONFIG.SPECTRAL_BANDS[game.session.activeBandIndex];
 
@@ -615,29 +858,32 @@
       // 2. Loom Chamber Frame
       this._renderPlayfieldFrame(ctx);
 
-      // 3. Top Absorption Spectrum Bar & Line Indicators
+      // 3. Top Absorption Spectrum Bar & Direct-Path Shield Barrier
       this._renderAbsorptionSpectrum(ctx, lvl);
 
-      // 4. Matched Harmonic Threads connecting Shuttle Rail to Ignited Absorption Lines
+      // 4. Matched Harmonic Threads
       this._renderMatchedWeaveThreads(ctx, lvl);
 
-      // 5. Dotted Aim Preview Ray
+      // 5. Dotted Aim Preview Ray (highlighting direct vs indirect rebound paths)
       this._renderAimPreview(ctx, activeBand, game.session.activeBandIndex);
 
-      // 6. Horizontal Weft Rail & Shuttle-Weft Spectroscope
+      // 6. Angled Bumper Walls
+      this._renderAngledBumpers(ctx);
+
+      // 7. Horizontal Weft Rail & Shuttle-Weft Spectroscope
       this._renderWeftRailAndShuttle(ctx, activeBand);
 
-      // 7. Controllable Light Emitter Turret
+      // 8. Controllable Light Emitter Turret
       this._renderLightEmitter(ctx, activeBand);
 
-      // 8. Flying Light Bands & Impact Sparks
+      // 9. Flying Light Bands (Glow Trails) & Collision Effects (Rings + Sparks)
       this._renderFlyingBands(ctx);
-      this._renderSparks(ctx);
+      this._renderCollisionEffects(ctx);
 
-      // 9. Reusable In-Game HUD
+      // 10. Reusable In-Game HUD
       game.hud.render(game, ctx);
 
-      // 10. Bottom Spectral Swatch & Control Dock
+      // 11. Bottom Spectral Swatch & Control Dock
       this._renderBottomDock(game, ctx, activeBand);
     }
 
@@ -651,7 +897,6 @@
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Subtle warp & weft loom grid
       ctx.strokeStyle = 'rgba(212, 175, 90, 0.05)';
       ctx.lineWidth = 1;
       for (let gx = 136; gx < 1160; gx += 64) {
@@ -667,7 +912,6 @@
         ctx.stroke();
       }
 
-      // Left & Right Reflective Brass/Oak Loom Uprights
       for (const wallX of [this.bounds.left - 8, this.bounds.right]) {
         const g = ctx.createLinearGradient(wallX, 0, wallX + 8, 0);
         g.addColorStop(0, '#6a4b1f');
@@ -685,7 +929,6 @@
       const required = this._getRequiredBands(lvl);
 
       ctx.save();
-      // Brass housing around spectrum bar
       this._roundRectPath(ctx, sb.x - 10, sb.y - 8, sb.w + 20, sb.h + 16, 10);
       ctx.fillStyle = '#091229';
       ctx.fill();
@@ -693,7 +936,6 @@
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Continuous spectral emission gradient
       const specGrad = ctx.createLinearGradient(sb.x, 0, sb.x + sb.w, 0);
       specGrad.addColorStop(0, '#ff5d7a');
       specGrad.addColorStop(0.28, '#ffbe55');
@@ -706,15 +948,44 @@
       ctx.fill();
       ctx.globalAlpha = 1;
 
-      // Render Fraunhofer Absorption Line Indicators
+      // Direct-Path Rejection Barrier beneath spectrum bar
+      const shieldY = sb.y + sb.h + 5;
+      ctx.strokeStyle =
+        this.shieldFlash > 0.05
+          ? `rgba(255, 107, 139, ${(0.4 + 0.6 * this.shieldFlash).toFixed(2)})`
+          : 'rgba(114, 230, 255, 0.28)';
+      ctx.lineWidth = this.shieldFlash > 0.05 ? 2.4 : 1.4;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(sb.x, shieldY);
+      ctx.lineTo(sb.x + sb.w, shieldY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (this.shieldFlash > 0.05) {
+        const flashGrad = ctx.createRadialGradient(
+          this.shieldFlashX,
+          shieldY,
+          2,
+          this.shieldFlashX,
+          shieldY,
+          56 * (1.2 - 0.2 * this.shieldFlash)
+        );
+        flashGrad.addColorStop(0, `rgba(255, 107, 139, ${(0.65 * this.shieldFlash).toFixed(3)})`);
+        flashGrad.addColorStop(1, 'rgba(255, 107, 139, 0)');
+        ctx.fillStyle = flashGrad;
+        ctx.beginPath();
+        ctx.arc(this.shieldFlashX, shieldY, 56, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Render Elemental Locks / Absorption Line Indicators
       for (const bandIdx of required) {
         const band = LS.CONFIG.SPECTRAL_BANDS[bandIdx];
         const sx = this._getSlotX(bandIdx);
         const matched = this.matchedBands.has(bandIdx);
-        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 + bandIdx);
 
         if (!matched) {
-          // Dark Absorption Gap Slit
           ctx.fillStyle = '#040814';
           ctx.fillRect(sx - 9, sb.y - 2, 18, sb.h + 4);
 
@@ -722,7 +993,6 @@
           ctx.lineWidth = 1.5;
           ctx.strokeRect(sx - 10, sb.y - 3, 20, sb.h + 6);
 
-          // Animated top/bottom target chevrons
           ctx.fillStyle = P.antiqueGoldLight;
           ctx.beginPath();
           ctx.moveTo(sx, sb.y - 1);
@@ -731,7 +1001,6 @@
           ctx.closePath();
           ctx.fill();
         } else {
-          // Matched glowing resonance seal
           ctx.shadowColor = band.color;
           ctx.shadowBlur = 16;
           ctx.fillStyle = '#ffffff';
@@ -743,9 +1012,8 @@
           ctx.strokeRect(sx - 11, sb.y - 4, 22, sb.h + 8);
         }
 
-        // Wavelength tag beneath each absorption indicator
-        ctx.fillStyle = matched ? P.antiqueGoldLight : 'rgba(6, 11, 26, 0.9)';
-        this._roundRectPath(ctx, sx - 28, sb.y + sb.h + 8, 56, 18, 9);
+        ctx.fillStyle = matched ? P.antiqueGoldLight : 'rgba(6, 11, 26, 0.92)';
+        this._roundRectPath(ctx, sx - 28, sb.y + sb.h + 10, 56, 18, 9);
         ctx.fill();
         ctx.strokeStyle = matched ? P.antiqueGoldLight : band.color;
         ctx.lineWidth = 1;
@@ -758,11 +1026,69 @@
         ctx.fillText(
           matched ? `✓ ${band.wavelengthNm}` : `${band.wavelengthNm}nm`,
           sx,
-          sb.y + sb.h + 17.5
+          sb.y + sb.h + 19.5
         );
       }
 
       ctx.restore();
+    }
+
+    _renderAngledBumpers(ctx) {
+      const P = LS.CONFIG.PALETTE;
+
+      for (const b of this.bumpers) {
+        ctx.save();
+        ctx.translate(b.cx, b.cy);
+        const angle = Math.atan2(b.ty, b.tx);
+        ctx.rotate(angle);
+
+        const half = b.length * 0.5;
+        const r = b.radius;
+
+        // Ambient or collision glow halo around bumper
+        if (b.hitGlow > 0.02) {
+          ctx.shadowColor = b.lastHitColor;
+          ctx.shadowBlur = 18 * b.hitGlow + 6;
+        } else {
+          ctx.shadowColor = 'rgba(114, 230, 255, 0.22)';
+          ctx.shadowBlur = 10;
+        }
+
+        // Beveled Bumper Capsule Body
+        this._roundRectPath(ctx, -half, -r, b.length, r * 2, r);
+        const barGrad = ctx.createLinearGradient(0, -r, 0, r);
+        barGrad.addColorStop(0, b.hitGlow > 0.1 ? '#ffffff' : '#8ce8ff');
+        barGrad.addColorStop(0.5, '#1d3670');
+        barGrad.addColorStop(1, '#d4af5a');
+        ctx.fillStyle = barGrad;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.strokeStyle = b.hitGlow > 0.1 ? '#ffffff' : P.antiqueGoldLight;
+        ctx.lineWidth = b.hitGlow > 0.1 ? 2.2 : 1.5;
+        ctx.stroke();
+
+        // Specular center mirror strip
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-half + 10, 0);
+        ctx.lineTo(half - 10, 0);
+        ctx.stroke();
+
+        // Brass Endcap Studs
+        for (const ex of [-half, half]) {
+          ctx.fillStyle = P.antiqueGoldLight;
+          ctx.beginPath();
+          ctx.arc(ex, 0, r * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0a1226';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
     }
 
     _renderMatchedWeaveThreads(ctx, lvl) {
@@ -778,7 +1104,7 @@
         ctx.strokeStyle = band.glow.replace('0.45', '0.32');
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(sx, this.spectrumBar.y + this.spectrumBar.h + 26);
+        ctx.moveTo(sx, this.spectrumBar.y + this.spectrumBar.h + 28);
         ctx.quadraticCurveTo(sx + wave, 250, sx, this.shuttle.y);
         ctx.stroke();
       }
@@ -786,30 +1112,64 @@
     }
 
     _renderAimPreview(ctx, activeBand, activeBandIndex) {
-      const { points } = this._computeAimPreview(activeBandIndex);
-      if (points.length < 2) return;
+      const preview = this._computeAimPreview(activeBandIndex);
+      if (preview.segments.length === 0) return;
 
       ctx.save();
-      ctx.strokeStyle = activeBand.color;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = 2;
       ctx.setLineDash([7, 7]);
-      ctx.lineDashOffset = -(this.time * 36) % 14;
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i += 1) {
-        ctx.lineTo(points[i].x, points[i].y);
+      ctx.lineDashOffset = -(this.time * 38) % 14;
+
+      for (const seg of preview.segments) {
+        if (seg.points.length < 2) continue;
+        ctx.strokeStyle = seg.indirect ? activeBand.color : 'rgba(174, 198, 240, 0.45)';
+        ctx.globalAlpha = seg.indirect ? 0.78 : 0.42;
+        ctx.lineWidth = seg.indirect ? 2.4 : 1.7;
+        ctx.beginPath();
+        ctx.moveTo(seg.points[0].x, seg.points[0].y);
+        for (let i = 1; i < seg.points.length; i += 1) {
+          ctx.lineTo(seg.points[i].x, seg.points[i].y);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.setLineDash([]);
 
-      // End reticle dot
-      const last = points[points.length - 1];
-      ctx.globalAlpha = 0.72;
-      ctx.fillStyle = activeBand.color;
-      ctx.beginPath();
-      ctx.arc(last.x, last.y, 4.5, 0, Math.PI * 2);
-      ctx.fill();
+      // Rebound nodes on angled bumpers
+      ctx.globalAlpha = 0.9;
+      for (const node of preview.reboundNodes) {
+        ctx.fillStyle = LS.CONFIG.PALETTE.antiqueGoldLight;
+        ctx.beginPath();
+        ctx.moveTo(node.x, node.y - 5.5);
+        ctx.lineTo(node.x + 5.5, node.y);
+        ctx.lineTo(node.x, node.y + 5.5);
+        ctx.lineTo(node.x - 5.5, node.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // End reticle (Indirect Lock Ready vs Direct Blocked)
+      if (preview.hitTop) {
+        if (preview.validIndirect) {
+          ctx.strokeStyle = LS.CONFIG.PALETTE.antiqueGoldLight;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(preview.endX, preview.endY, 8, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = activeBand.color;
+          ctx.beginPath();
+          ctx.arc(preview.endX, preview.endY, 4, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = '#ff6b8b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(preview.endX - 5, preview.endY - 5);
+          ctx.lineTo(preview.endX + 5, preview.endY + 5);
+          ctx.moveTo(preview.endX + 5, preview.endY - 5);
+          ctx.lineTo(preview.endX - 5, preview.endY + 5);
+          ctx.stroke();
+        }
+      }
+
       ctx.restore();
     }
 
@@ -818,7 +1178,6 @@
       const sh = this.shuttle;
 
       ctx.save();
-      // Horizontal Weft Rail
       ctx.strokeStyle = 'rgba(212, 175, 90, 0.38)';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -826,13 +1185,11 @@
       ctx.lineTo(this.bounds.right, sh.y);
       ctx.stroke();
 
-      // Rail end stops
       for (const rx of [sh.minX - sh.w * 0.5, sh.maxX + sh.w * 0.5]) {
         ctx.fillStyle = P.antiqueGold;
         ctx.fillRect(rx - 3, sh.y - 10, 6, 20);
       }
 
-      // Shuttle-Weft Spectroscope Carriage
       ctx.translate(sh.x, sh.y);
 
       if (sh.pulse > 0.02) {
@@ -845,7 +1202,6 @@
         ctx.fill();
       }
 
-      // Boat-shaped antique brass shuttle hull
       const hullGrad = ctx.createLinearGradient(0, -18, 0, 18);
       hullGrad.addColorStop(0, '#223a72');
       hullGrad.addColorStop(0.5, '#12224a');
@@ -860,7 +1216,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Central Dispersive Crystal Prism (tilts with prismTilt)
       ctx.rotate(sh.prismTilt);
       ctx.fillStyle = 'rgba(180, 238, 255, 0.34)';
       ctx.strokeStyle = '#ffffff';
@@ -873,7 +1228,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Glowing core dot
       ctx.fillStyle = activeBand.color;
       ctx.beginPath();
       ctx.arc(0, 1, 4, 0, Math.PI * 2);
@@ -890,7 +1244,6 @@
       ctx.save();
       ctx.translate(em.x, em.y);
 
-      // Semicircular Brass Protractor Degree Arc
       ctx.strokeStyle = 'rgba(212, 175, 90, 0.45)';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -905,7 +1258,6 @@
         ctx.stroke();
       }
 
-      // Rotating Emitter Barrel
       ctx.save();
       ctx.rotate(em.angle);
       ctx.translate(-recoilOffset, 0);
@@ -917,14 +1269,12 @@
       ctx.fill();
       ctx.stroke();
 
-      // Glowing emitter nozzle tip
       ctx.fillStyle = activeBand.color;
       ctx.beginPath();
       ctx.arc(32, 0, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // Turret Base Dome
       ctx.fillStyle = '#0d1834';
       ctx.strokeStyle = P.antiqueGoldLight;
       ctx.lineWidth = 2.2;
@@ -934,7 +1284,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Angle & Prism Tilt Readouts flanking turret cleanly
       const angleDeg = Math.round((-em.angle * 180) / Math.PI);
       const tiltDeg = Math.round((this.shuttle.prismTilt * 180) / Math.PI);
       ctx.font = `600 11px ${LS.CONFIG.FONTS.mono}`;
@@ -954,9 +1303,13 @@
       for (const b of this.bands) {
         const band = LS.CONFIG.SPECTRAL_BANDS[b.bandIndex];
         if (b.trail.length > 1) {
-          ctx.strokeStyle = band.color;
-          ctx.lineWidth = b.refracted ? 4.5 : 3.2;
           ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          // 1. Wide outer bloom glow trail
+          ctx.strokeStyle = band.color;
+          ctx.globalAlpha = b.bumperBounces > 0 ? 0.28 : 0.16;
+          ctx.lineWidth = b.bumperBounces > 0 ? 12 : 9;
           ctx.beginPath();
           ctx.moveTo(b.trail[0].x, b.trail[0].y);
           for (let i = 1; i < b.trail.length; i += 1) {
@@ -964,20 +1317,27 @@
           }
           ctx.stroke();
 
-          // Bright white core along trail
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-          ctx.lineWidth = 1.4;
+          // 2. Crisp spectral ribbon
+          ctx.globalAlpha = 0.88;
+          ctx.lineWidth = b.refracted || b.bumperBounces > 0 ? 4.4 : 3.2;
+          ctx.stroke();
+
+          // 3. White-hot filament core
+          ctx.strokeStyle = '#ffffff';
+          ctx.globalAlpha = 0.78;
+          ctx.lineWidth = 1.5;
           ctx.stroke();
         }
 
         if (b.alive) {
-          const glow = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 16);
+          ctx.globalAlpha = 1;
+          const glow = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 18);
           glow.addColorStop(0, '#ffffff');
           glow.addColorStop(0.4, band.color);
           glow.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = glow;
           ctx.beginPath();
-          ctx.arc(b.x, b.y, 16, 0, Math.PI * 2);
+          ctx.arc(b.x, b.y, 18, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -985,9 +1345,20 @@
       ctx.restore();
     }
 
-    _renderSparks(ctx) {
+    _renderCollisionEffects(ctx) {
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
+
+      for (const r of this.rings) {
+        const alpha = Math.max(0, r.life / r.maxLife);
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.strokeStyle = r.color;
+        ctx.lineWidth = 2.4 * alpha + 0.6;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       for (const s of this.sparks) {
         const alpha = Math.max(0, s.life / s.maxLife);
         ctx.globalAlpha = alpha;
@@ -1002,14 +1373,13 @@
     _renderBottomDock(game, ctx, activeBand) {
       const P = LS.CONFIG.PALETTE;
 
-      // Status Toast floating cleanly below spectrum tags without obscuring emitter or shuttle
       if (this.statusTimer > 0 && this.statusText) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.statusTimer * 1.5);
-        this._roundRectPath(ctx, 290, 174, 700, 30, 8);
-        ctx.fillStyle = 'rgba(8, 15, 36, 0.78)';
+        this._roundRectPath(ctx, 260, 174, 760, 30, 8);
+        ctx.fillStyle = 'rgba(8, 15, 36, 0.8)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(212, 175, 90, 0.35)';
+        ctx.strokeStyle = 'rgba(212, 175, 90, 0.38)';
         ctx.lineWidth = 1;
         ctx.stroke();
 
@@ -1021,10 +1391,8 @@
         ctx.restore();
       }
 
-      // Left Button: Return to Weaving Loft
       this._drawDockButton(ctx, this.loftBtn, P.antiqueGoldLight, false);
 
-      // 5 Spectral Swatch Buttons
       for (const sw of this.swatchRects) {
         const selected = sw.index === game.session.activeBandIndex;
         const h = sw.hoverT;
@@ -1049,7 +1417,6 @@
         ctx.restore();
       }
 
-      // Launch & Next Chapter Buttons
       this._drawDockButton(ctx, this.launchBtn, activeBand.color, true);
       const lvl = game.getCurrentLevel();
       this.nextBtn.label =
